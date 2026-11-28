@@ -286,6 +286,13 @@ kamailio_pstn_port: 5060
 #   public:kamailio_pstn_public_port -> host:kamailio_pstn_port
 # (e.g. MikroTik 25060 -> 172.x.x.x:5060). Defaults to kamailio_pstn_port.
 # kamailio_pstn_public_port: 25060
+# Codecs offered to the ITSP via RTPengine (comma-separated).
+# Allowed: PCMA, PCMU (or alaw/ulaw), G723, G722, G729, G729a, speex, GSM, opus.
+# Default PCMA,PCMU. Extra codecs are added; PCMA/PCMU are masked toward ITSP only
+# if omitted from this list (e.g. "GSM" or "G729" alone).
+# Empty = pass through Asterisk SDP unchanged.
+# Override per tenant: kamailio_pstn_codecs: "PCMA,PCMU,G729"
+kamailio_pstn_codecs: "PCMA,PCMU"
 
 kamailio_webrtc_iface: eth1
 

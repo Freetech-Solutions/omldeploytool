@@ -289,6 +289,11 @@ KAMAILIO_ACD_NODES=${ACD_HOST_IP}:5070
 KAMAILIO_ITSP_NODES=${PSTN_EMULATOR_IP}:5070
 
 KAMAILIO_PSTN_QA=true
+# Codecs offered to the ITSP via RTPengine (comma-separated).
+# Allowed: PCMA, PCMU (or alaw/ulaw), G723, G722, G729, G729a, speex, GSM, opus.
+# Default PCMA,PCMU. Omit them to mask toward ITSP (e.g. GSM or G729 alone).
+# Empty = pass through Asterisk SDP unchanged.
+KAMAILIO_PSTN_CODECS=PCMA,PCMU
 
 # Google Telephony Platform (CX Agent Studio voicebot). Off by default.
 
