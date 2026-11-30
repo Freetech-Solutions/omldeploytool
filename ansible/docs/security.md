@@ -296,6 +296,31 @@ IPv4 de `itsp_nodes` y `fail2ban_ignoreip_extra`.
 ./deploy.sh --action=fail2ban --tenant=<tenant>
 ```
 
+Al banear, fail2ban escribe en la tabla **`inet f2b-table`** (chains `f2b-<jail>`,
+sets `addr-<jail>`). `sshd` y los jails HTTPS dropean solo los puertos del jail;
+`kamailio-pstn` (`nftables-allports`) dropea todo el tráfico de la IP.
+
+En el host donde ocurrió el ban (como root):
+
+```bash
+fail2ban-client status
+fail2ban-client status sshd
+fail2ban-client status kamailio-pstn   # edge / AIO
+fail2ban-client status nginx-https     # AIO sin grupo edge
+fail2ban-client status haproxy-https   # edge
+
+nft list table inet f2b-table
+journalctl -u fail2ban -n 80 --no-pager
+```
+
+Quitar una IP del ban (actualiza el jail y el set nft):
+
+```bash
+fail2ban-client set <jail> unbanip <ip>
+# ejemplo
+fail2ban-client set sshd unbanip 203.0.113.50
+```
+
 Detalle: [README](../README.md) — Fail2ban.
 
 ---
