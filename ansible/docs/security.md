@@ -19,7 +19,7 @@ Controles relacionados:
 
 ---
 
-## 1. Allowlists nftables (opt-in)
+## 1. Allowlists nftables
 
 ### Propósito
 
@@ -30,11 +30,10 @@ orígenes del inventario del tenant (y extras explícitos).
 
 ### Estado por defecto
 
-**Desactivadas** (`*_nftables: false` en `group_vars/all/tenants_global.yml`).
-Hay que activarlas por tenant (o globalmente) de forma explícita.
+**Activadas.** En `group_vars/all/tenants_global.yml` las siete flags están
+en `true`:
 
 ```yaml
-# instances/<tenant>/vars.yml — ejemplo: activar todo el lote de datos + obs + ACD
 postgres_nftables: true
 redis_nftables: true
 minio_nftables: true
@@ -42,6 +41,17 @@ gearman_nftables: true
 observability_nftables: true
 acd_nftables: true
 nginx_nftables: true
+```
+
+`install` y `update` (y el redeploy del rol) materializan la tabla en el host
+que corre ese servicio. Cada rol saltea las reglas si `oml_devenv: true`.
+
+Para apagar un servicio en un tenant, o para sumar un bastion, override en
+`instances/<tenant>/vars.yml` (gana sobre el global):
+
+```yaml
+# Desactivar un allowlist en este tenant
+# postgres_nftables: false
 
 # Bastion / red de admin (opcional, por servicio)
 postgres_nftables_extra_src: ["10.0.0.5/32"]
@@ -49,8 +59,6 @@ observability_nftables_extra_src: ["10.0.0.5/32"]
 acd_nftables_extra_src: []
 nginx_nftables_extra_src: []
 ```
-
-Cada rol también saltea las reglas si `oml_devenv: true`.
 
 ### Diseño técnico común
 
@@ -193,7 +201,7 @@ Tras aplicar, el mismo rol corre `validate_scrape.yml` desde el host Prometheus.
 (edge / Internet / ITSP).
 
 Riesgo: alto (rompe llamadas si el set de edge está mal). Validar PSTN + WebRTC
-después de activar.
+después de aplicar el rol.
 
 ### 2.7 Nginx / omlapp_web — `inet oml_nginx`
 
@@ -215,7 +223,7 @@ solo se cierra `:9191`.
 | **Archivos** | `roles/nginx/tasks/nftables.yml`, `templates/oml-nginx.nft.j2` |
 | **Deploy** | `./deploy.sh --action=nginx --tenant=<tenant>` (o `app`) |
 
-Validar HTTPS vía FQDN (HAProxy → nginx LAN) tras activar en cluster.
+Validar HTTPS vía FQDN (HAProxy → nginx LAN) tras aplicar el rol en cluster.
 
 ---
 
@@ -235,12 +243,14 @@ Validar HTTPS vía FQDN (HAProxy → nginx LAN) tras activar en cluster.
 
 ## 4. Operación
 
-### Activar en un tenant existente
+### Aplicar y comprobar
 
-1. Poner `*_nftables: true` en `instances/<tenant>/vars.yml`.
-2. Redeploy del rol o del lote (`postgres`, `redis`, `minio`, `gearman`,
-   `data`, `observability`, `acd` / `voice`, `nginx` / `app`).
-3. Comprobar tablas:
+El default global ya deja las allowlists encendidas. Un tenant desplegado
+**antes** de ese cambio no tiene las tablas hasta el próximo redeploy del rol
+o del lote (`postgres`, `redis`, `minio`, `gearman`, `data`, `observability`,
+`acd` / `voice`, `nginx` / `app`).
+
+1. Comprobar tablas:
 
 ```bash
 nft list table inet oml_postgres
@@ -252,7 +262,7 @@ nft list table inet oml_acd
 nft list table inet oml_nginx
 ```
 
-4. Smoke:
+2. Smoke:
    - Datos: conectar desde una VM del inventario y desde una IP LAN ajena.
    - Obs: `./deploy.sh --action=observability` y revisar validate scrape.
    - ACD: llamada PSTN + WebRTC.
@@ -260,8 +270,10 @@ nft list table inet oml_nginx
 
 ### Desactivar
 
+En `instances/<tenant>/vars.yml`:
+
 ```yaml
-postgres_nftables: false   # (etc.)
+postgres_nftables: false   # (y el resto de *_nftables que corresponda)
 ```
 
 Redeploy del rol. La unit oneshot en stop ejecuta `nft delete table inet oml_*`
@@ -274,8 +286,8 @@ manual: `nft delete table inet oml_postgres`.
 |---------|----------------|
 | Assert “allowlist vacío” | Sin `omni_ip_lan` / `ansible_host` en inventario |
 | Exporter o AIO no llega a Postgres/Redis | Bridge `omnileads` no existía al aplicar; re-correr tras `prerequisitos` |
-| PSTN cae tras `acd_nftables: true` | Falta el host `edge` en inventario o su `omni_ip_lan` |
-| HTTPS cae tras `nginx_nftables: true` (con edge) | Falta LAN del edge en el set; HAProxy debe salir con `omni_ip_lan` del edge |
+| PSTN cae con `acd_nftables` activo | Falta el host `edge` en inventario o su `omni_ip_lan` |
+| HTTPS cae con `nginx_nftables` activo (con edge) | Falta LAN del edge en el set; HAProxy debe salir con `omni_ip_lan` del edge |
 | Bastion no abre `:9090` / `:5432` / `:9191` | Añadir CIDR en el `*_nftables_extra_src` del servicio |
 
 ---
@@ -329,14 +341,14 @@ Detalle: [README](../README.md) — Fail2ban.
 
 | Variable | Default | Tabla | Host típico |
 |----------|---------|-------|-------------|
-| `postgres_nftables` | `false` | `oml_postgres` | data_statefull / AIO |
-| `redis_nftables` | `false` | `oml_redis` | data_stateless / AIO |
-| `minio_nftables` | `false` | `oml_minio` | data_statefull / AIO |
-| `gearman_nftables` | `false` | `oml_gearman` | data_stateless / AIO |
-| `observability_nftables` | `false` | `oml_observability` | todo host con el rol |
-| `acd_nftables` | `false` | `oml_acd` | acd / AIO |
-| `nginx_nftables` | `false` | `oml_nginx` | omlapp_web / AIO |
+| `postgres_nftables` | `true` | `oml_postgres` | data_statefull / AIO |
+| `redis_nftables` | `true` | `oml_redis` | data_stateless / AIO |
+| `minio_nftables` | `true` | `oml_minio` | data_statefull / AIO |
+| `gearman_nftables` | `true` | `oml_gearman` | data_stateless / AIO |
+| `observability_nftables` | `true` | `oml_observability` | todo host con el rol |
+| `acd_nftables` | `true` | `oml_acd` | acd / AIO |
+| `nginx_nftables` | `true` | `oml_nginx` | omlapp_web / AIO |
 
-ISO/IEC 27001: evidencia de **gestión de configuración** (A.8.9) y
-**segmentación de red** (A.8.22) cuando estas allowlists están activas y
-documentadas por tenant.
+ISO/IEC 27001: con el default de `tenants_global.yml` estas allowlists quedan
+activas en el deploy y sirven como evidencia de **gestión de configuración**
+(A.8.9) y **segmentación de red** (A.8.22), documentadas por tenant.

@@ -1,12 +1,12 @@
 ---
 # --- OMniLeads images WEB
-APP_IMG: docker.io/freetechsolutions/omlapp:20261124-9e4fa60a
+APP_IMG: docker.io/freetechsolutions/omlapp:20261130-85915684
 NGINX_IMG: docker.io/freetechsolutions/nginx:20261119-689697c7
 WS_IMG: docker.io/omnileads/websockets:20261111-f1c83db4
 
 # --- OMniLeads images TEL
-ACD_IMG: docker.io/freetechsolutions/acd:20261129-5f1f82d0
-KAMAILIO_IMG: docker.io/freetechsolutions/kamailio:20261130-25b0394d
+ACD_IMG: docker.io/freetechsolutions/acd:20261130-ceb8b71e
+KAMAILIO_IMG: docker.io/freetechsolutions/kamailio:20261201-dda36d9b
 RTPENGINE_IMG: docker.io/freetechsolutions/rtpengine:20261124-abca31dc
 CALLREC_COMPRESSOR_IMG: docker.io/freetechsolutions/callrec_compressor:20260930-1ada2b56
 CALLREC_TRANSCRIBER_IMG: docker.io/freetechsolutions/callrec_transcriber:20260930-1ada2b56

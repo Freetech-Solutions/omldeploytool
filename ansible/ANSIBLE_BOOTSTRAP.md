@@ -142,6 +142,10 @@ vault_dialer_password: "..."
 # --- Django
 vault_django_secret_key: "..."
 
+# --- System SMTP (Django EMAIL_*). Only if email_smtp_relay: true in tenants_global
+# --- or tenant vars. Do not put the password in cleartext vars.yml.
+# vault_email_password: "..."
+
 # --- Telefonía WebRTC (auth efímera Kamailio + SIP_SECRET_KEY en Django)
 vault_kamailio_webrtc_auth_eph_key: "..."
 
@@ -234,7 +238,11 @@ Editá `instances/<tenant>/inventory.yml` y ajustá como mínimo:
 
 - IPs / FQDNs de los hosts (`ansible_host`, `omni_ip_lan`).
 - `tenant_id`.
-- `fqdn` y `notification_email` si vas a usar `certs: certbot`.
+- `fqdn` y `notification_email` si vas a usar `certs: certbot`
+  (`notification_email` es solo para avisos ACME, no el SMTP de Django).
+- Si habilitás SMTP de sistema (`email_smtp_relay: true`), poné `vault_email_password`
+  en el vault y las vars `email_*` en `tenants_global` o en el `vars.yml` del tenant
+  (ver [README → Email](./README.md#email)). La canalidad Email Pro se configura en la UI.
 - Variables de runtime (`TZ`, etc.).
 - Layout final: agrupar los hosts bajo `omnileads_aio` o
   `omnileads_data` / `omnileads_edge` / `omnileads_nodes` según corresponda

@@ -31,7 +31,7 @@ certs: selfsigned
 # ssl_cert_file_name: cert.pem
 # key_file_name: key.pem
 
-# --- Your email for notifications 
+# --- Certbot / ACME renewal notices only (NOT Django SMTP, NOT Email channel).
 notification_email: "{{ vault_notification_email }}"
 
 ###################################################################################################
@@ -64,20 +64,22 @@ PRESENCE_HEARTBEAT_SWEEP_SEC: 15
 PRESENCE_HEARTBEAT_LOGOUT_RECENT_SEC: 90
 PRESENCE_HEARTBEAT_GUARD_TTL_SEC: 90
 # --- is the attempts a user has to enter an incorrect password in login
-LOGIN_FAILURE_LIMIT: 10 
-# --- SMTP server params, if you want to use your own SMTP, put true and
-# --- uncomment all necesary
+LOGIN_FAILURE_LIMIT: 10
+
+# --- System SMTP (Django EMAIL_*): password reset / app notifications.
+# --- Switch: email_smtp_relay. When true, set the vars below (password via vault).
+# --- Email Pro channel (IMAP/SMTP per mailbox, campaigns) is UI + email_fetch — not here.
+# --- Docs: https://docs.omnileads.net/english/email-setup-pro
 email_smtp_relay: false
-# email_backend:
-# email_default_from:
-# email_host:
-# email_password:
-# email_user:
-# email_port:
+# email_default_from: "noreply@example.com"
+# email_host: smtp.example.com
+# email_user: "noreply@example.com"
+# email_password: "{{ vault_email_password }}"
+# email_port: 587
+# email_use_tls: "True"
+# email_use_ssl: "False"
 # email_ssl_certfile:
-# email_ssl_keyfile:
-# email_use_ssl:
-# email_use_tls:    
+# email_ssl_keyfile: 
 
 #####################################################################################################
 #                                      UWSGI App Server                                             #
@@ -111,15 +113,6 @@ postgres_ha: false
 # --- Read Only connection host address (in case of RW/RO postgres cluster):
 # postgres_ro_vip:
 
-# --- nftables allowlist on the Postgres host (data_statefull / omnileads_aio):
-# --- TCP/postgres_port accepted only from inventory omni_ip_lan + local Podman
-# --- bridge omnileads + postgres_nftables_extra_src. Does not use nftables.service
-# --- or flush ruleset (preserves netavark + fail2ban tables). Off by default; set true per tenant to enable.
-# --- Override per tenant: instances/<tenant>/vars.yml
-postgres_nftables: false
-# --- Extra CIDRs/IPs (bastion / admin) allowed to reach TCP/5432.
-postgres_nftables_extra_src: []
-
 # Postgres performance tuning
 # https://wiki.postgresql.org/wiki/Tuning_Your_PostgreSQL_Server
 scale_postgres: True
@@ -146,17 +139,6 @@ bucket_secret_key: "{{ vault_bucket_secret_key }}"
 
 # --- if your bucket doesn't need region, leave this value (us-east-1)
 bucket_region: us-east-1
-
-# --- nftables allowlist on the MinIO host (data_statefull / omnileads_aio):
-# --- TCP/9000 (API) and TCP/9001 (console) accepted only from inventory omni_ip_lan
-# --- + local Podman bridge omnileads + minio_nftables_extra_src. Does not use
-# --- nftables.service or flush ruleset (preserves netavark + fail2ban tables).
-# --- Off by default; set true per tenant to enable. Skipped when bucket_url
-# --- points to external S3 (no local MinIO).
-# --- Override per tenant: instances/<tenant>/vars.yml
-minio_nftables: false
-# --- Extra CIDRs/IPs (bastion / admin) allowed to reach TCP/9000 and TCP/9001.
-minio_nftables_extra_src: []
 
 # --- if your bucket use a selfsigned SSL cert, uncomment and put this value to true
 # bucket_ssl_selfsigned: True
@@ -189,15 +171,6 @@ ami_user: "{{ vault_acd_api_user }}"
 ami_password: "{{ vault_acd_api_password }}"
 acd_rtp_port_min: 40000
 acd_rtp_port_max: 50000
-
-# --- nftables allowlist on ACD hosts (Network=host; filter hook input):
-# --- ARI 7088 / metrics 7098 / agent SIP 5160: inventory omni_ip_lan + localhost.
-# --- Trunk SIP + RTP range: edge omni_ip_lan (+ omnileads_aio) + localhost.
-# --- Does not use nftables.service or flush ruleset. Off by default; set true per tenant to enable.
-# --- Override per tenant: instances/<tenant>/vars.yml
-acd_nftables: false
-# --- Extra CIDRs/IPs (bastion / admin) allowed to ACD ports above.
-acd_nftables_extra_src: []
 
 # --- Log level for ACD
 acd_log_level: info
@@ -243,15 +216,6 @@ voicebot_password: "{{ vault_voicebot_password | default('', true) }}"
 # https://loadforge.com/guides/enhancing-redis-performance-top-configuration-tweaks-to-accelerate-data-access
 # scale_redis: True
 
-# --- nftables allowlist on the Redis host (data_stateless / omnileads_aio):
-# --- TCP/redis_port accepted only from inventory omni_ip_lan + local Podman
-# --- bridge omnileads + redis_nftables_extra_src. Does not use nftables.service
-# --- or flush ruleset (preserves netavark + fail2ban tables). Off by default; set true per tenant to enable.
-# --- Override per tenant: instances/<tenant>/vars.yml
-redis_nftables: false
-# --- Extra CIDRs/IPs (bastion / admin) allowed to reach TCP/6379.
-redis_nftables_extra_src: []
-
 redis_maxmemory: 2gb
 redis_maxmemory_policy: allkeys-lru
 redis_tcp_backlog: 1024
@@ -292,7 +256,7 @@ kamailio_pstn_port: 5060
 # if omitted from this list (e.g. "GSM" or "G729" alone).
 # Empty = pass through Asterisk SDP unchanged.
 # Override per tenant: kamailio_pstn_codecs: "PCMA,PCMU,G729"
-kamailio_pstn_codecs: "PCMA,PCMU"
+kamailio_pstn_codecs: "PCMA,g729"
 
 kamailio_webrtc_iface: eth1
 
@@ -337,15 +301,6 @@ rtpengine_log_level: 1
 gearman_threads: 4
 gearman_backlog: 1024
 gearman_job_retries: 3
-
-# --- nftables allowlist on the Gearman host (data_stateless / omnileads_aio):
-# --- TCP/gearman_port accepted only from inventory omni_ip_lan + local Podman
-# --- bridge omnileads + gearman_nftables_extra_src. Does not use nftables.service
-# --- or flush ruleset (preserves netavark + fail2ban tables). Off by default; set true per tenant to enable.
-# --- Override per tenant: instances/<tenant>/vars.yml
-gearman_nftables: false
-# --- Extra CIDRs/IPs (bastion / admin) allowed to reach TCP/4730.
-gearman_nftables_extra_src: []
 
 # --- Call attempts per second
 dialer_caps: 5
@@ -421,6 +376,10 @@ google_maps_center: '{ "lat": -31.416668, "lng": -64.183334 }'
 google_api_key: "{{ vault_google_api_key }}"
 google_cloud_projectid: "{{ vault_google_cloud_projectid }}"
 
+#####################################################################################################
+#                                       SECURITY                                                    #
+#####################################################################################################
+
 #------------------------------------- Fail2ban (SSH + Kamailio PSTN + HTTPS) ---------------------------
 # --- Jail sshd en cada host de pods (nftables; ufw/firewalld están desactivados).
 # --- Jail kamailio-pstn en hosts edge/AIO (journald de kamailio_pstn.service + PIKE).
@@ -482,36 +441,40 @@ wazuh_agent_group: omnileads_prod
 # wazuh_registration_password: "{{ vault_wazuh_registration_password }}"
 # wazuh_agent_name: "{{ inventory_hostname }}"
 
-#------------------------------------- Observability ----------------------------------
+# ------------------------------------- NFTABLES ----------------------------------
+# --- Allowlists nftables por servicio. On by default (ansible/docs/security.md).
+# --- Orígenes: omni_ip_lan del inventario (o ansible_host) + bridge Podman
+# --- omnileads + *_nftables_extra_src. ACD suma 127.0.0.1/8.
+# --- Observability: puertos según el tier del host (node/podman siempre;
+# --- postgres/redis/gearman/uwsgi/prometheus/dialer-pacing si ese tier corre).
+# --- Se saltea con oml_devenv: true. Apagar por tenant: instances/<tenant>/vars.yml
+postgres_nftables: true
+postgres_nftables_extra_src: []
+redis_nftables: true
+redis_nftables_extra_src: []
+minio_nftables: true
+minio_nftables_extra_src: []
+gearman_nftables: true
+gearman_nftables_extra_src: []
+observability_nftables: true
+observability_nftables_extra_src: []
+acd_nftables: true
+acd_nftables_extra_src: []
+nginx_nftables: true
+nginx_nftables_extra_src: []
+
+
+
+#####################################################################################################
+#                                       OBSERVABILITY                                               #
+#####################################################################################################
+
 # --- Observability integrations with Loki & Homer
 
 # --- Request by promtail (Loki server):
 loki_url: "{{ vault_loki_url }}"
 loki_user: "{{ vault_loki_user }}"
 loki_password: "{{ vault_loki_password }}"
-
-# --- nftables allowlist on every host that runs observability_prometheus:
-# --- TCP exporter / Prometheus ports accepted only from inventory omni_ip_lan
-# --- + local Podman bridge omnileads + observability_nftables_extra_src.
-# --- Ports depend on host tier (node/podman always; postgres/redis/gearman/uwsgi/
-# --- prometheus/dialer-pacing when that tier is present). Off by default; set true per tenant to enable.
-# --- Override per tenant: instances/<tenant>/vars.yml
-observability_nftables: false
-# --- Extra CIDRs/IPs (bastion / admin) allowed to reach scrape ports (e.g. :9090).
-observability_nftables_extra_src: []
-
-# --- nftables allowlist on omlapp_web / AIO (role nginx; PublishPort prerouting):
-# --- TCP/9191 (uWSGI stats) always: inventory omni_ip_lan + local Podman bridge
-# ---   omnileads + nginx_nftables_extra_src.
-# --- TCP/80 and TCP/443 only when inventory has group edge: edge (+ omnileads_aio)
-# ---   omni_ip_lan + 127.0.0.1/8 + extras (HAProxy → nginx LAN backend). Without
-# ---   edge, nginx stays public on 0.0.0.0 and those ports are not filtered here.
-# --- Does not use nftables.service or flush ruleset. Off by default; set true per
-# --- tenant to enable. Skipped when oml_devenv: true.
-# --- Override per tenant: instances/<tenant>/vars.yml
-nginx_nftables: false
-# --- Extra CIDRs/IPs (bastion / admin) allowed to nginx LAN ports above.
-nginx_nftables_extra_src: []
 
 # --- HAProxy (host edge): orígenes permitidos para https://<fqdn>/prom (Prometheus bajo
 # --- /prom). Si no se define o queda vacío, HAProxy deniega /prom por defecto.

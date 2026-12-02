@@ -31,6 +31,7 @@
 - [Upgrades](#upgrades)
 - [Rollback](#rollback)
 - [Observability](#observability)
+- [Email](#email)
 - [Scalability](#scalability)
 - [Cluster deployments (AIT, AIO+Edge, fully split)](#ait-deploy)
 - [Upgrade from OMniLeads 2.X](#upgrade_from_oml2)
@@ -260,7 +261,8 @@ Global secrets referenced from `tenants_global.yml` include:
 | Vault key                                                                                        | Used for                        |
 | ------------------------------------------------------------------------------------------------ | ------------------------------- |
 | `vault_ansible_user`                                                                             | SSH admin user (`ansible_user`) |
-| `vault_notification_email`                                                                       | Certbot / notification mailbox  |
+| `vault_notification_email`                                                                       | Certbot / ACME renewal mailbox (not Django SMTP) |
+| `vault_email_password`                                                                           | Optional; Django system SMTP when `email_smtp_relay: true` |
 | `vault_postgres_password`                                                                        | Bundled PostgreSQL              |
 | `vault_minio_http_admin_user` / `vault_minio_http_admin_pass`                                    | MinIO console                   |
 | `vault_bucket_name` / `vault_bucket_url` / `vault_bucket_access_key` / `vault_bucket_secret_key` | Object storage (defaults)       |
@@ -654,6 +656,42 @@ The `dialer` role installs:
 - Template-based workers (`dialer_process_campaign@`, `dialer_process_contact@`, `dialer_process_event@`) instantiated by replica count.
 
 
+# Email
+
+Three separate mail concerns — do not mix them:
+
+| Layer | What it is | Where it is configured |
+|-------|------------|------------------------|
+| **Certbot mailbox** | ACME renewal notices only | `notification_email` → `vault_notification_email` |
+| **System SMTP (Django)** | App mail (e.g. password reset) via `EMAIL_*` in `/etc/default/django.env` | `email_smtp_relay` + `email_*` in [`tenants_global.yml`](group_vars/all/tenants_global.yml) or tenant `vars.yml` |
+| **Email Pro channel** | IMAP inbound + SMTP outbound per mailbox / campaign | UI (Connections → Email) + `email_fetch.service` on `omlapp_workers` |
+
+### System SMTP
+
+Default is off (`email_smtp_relay: false` → Django `dummy` backend). To enable:
+
+```yaml
+email_smtp_relay: true
+email_default_from: "noreply@example.com"
+email_host: smtp.example.com
+email_user: "noreply@example.com"
+email_password: "{{ vault_email_password }}"
+email_port: 587
+email_use_tls: "True"
+email_use_ssl: "False"
+```
+
+Then redeploy app env and restart consumers of `django.env`:
+
+```bash
+./deploy.sh --action=omlapp --tenant=<tenant>
+./deploy.sh --action=omlapp-workers --tenant=<tenant>
+```
+
+### Email channel (Pro)
+
+`email_fetch` is installed with `omlapp_workers`. Register mailboxes and bind campaigns in the UI: [Email Setup Pro](https://docs.omnileads.net/english/email-setup-pro).
+
 # TLS/SSL certs provisioning :closed_lock_with_key:
 
 The `certs` variable in `[group_vars/all/tenants_global.yml](group_vars/all/tenants_global.yml)` controls how TLS material is provided (`selfsigned`, `certbot` or `custom`). Override it per host in the inventory when a single tenant needs a different mode.
@@ -723,7 +761,7 @@ Production tenants exposed to the Internet should keep:
 
 HAProxy TLS baseline (TLS 1.2+, modern ciphers, HSTS, backend re-encrypt): `[docs/haproxy_tls_iso27001.md](docs/haproxy_tls_iso27001.md)`.
 
-**nftables service allowlists** (Postgres, Redis, MinIO, Gearman, exporters/Prometheus, ACD; **off by default**, enable per tenant): `[docs/security.md](docs/security.md)`.
+**nftables service allowlists** (Postgres, Redis, MinIO, Gearman, exporters/Prometheus, ACD, nginx; **on by default** in `group_vars/all/tenants_global.yml`; disable per tenant with `*_nftables: false`): `[docs/security.md](docs/security.md)`.
 
 ![Diagrama security](./png/security.png)
 

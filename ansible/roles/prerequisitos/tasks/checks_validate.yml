@@ -126,6 +126,28 @@
   tags:
     - always
 
+- name: CHECKS Validate system SMTP when email_smtp_relay is enabled
+  ansible.builtin.assert:
+    that:
+      - email_default_from is defined and (email_default_from | string | length) > 0
+      - email_host is defined and (email_host | string | length) > 0
+      - email_user is defined and (email_user | string | length) > 0
+      - email_password is defined and (email_password | string | length) > 0
+      - email_port is defined
+      - (email_use_tls | default('') | string | length) > 0 or (email_use_ssl | default('') | string | length) > 0
+      - not (
+          (email_use_tls | default('False') | string) in ['True', 'true', '1']
+          and (email_use_ssl | default('False') | string) in ['True', 'true', '1']
+        )
+    fail_msg: >-
+      Con email_smtp_relay=true hay que declarar email_default_from, email_host,
+      email_user, email_password, email_port, y email_use_tls o email_use_ssl
+      (no ambos True). Password vía vault (vault_email_password). Esto es el SMTP
+      de sistema Django; la canalidad Email se configura en la UI.
+  when: email_smtp_relay | default(false) | bool
+  tags:
+    - always
+
 - name: CHECKS Validate AMI credentials when ACD component is enabled
   ansible.builtin.assert:
     that:
