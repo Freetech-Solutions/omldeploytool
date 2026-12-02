@@ -307,6 +307,10 @@ NGINX_EXT_PORT=443
 
 # --- Select "rproxy" for dev-env or "static" for prod-env or test-env
 NGINX_WEBUI_MODE=static
+# Core SPA (email embeds under /webui/app/... → /webui-app/...). After collectstatic.
+NGINX_WEBUI_APP_PATH=/opt/omnileads/static/webui-app
+# Dev only (WEBUI_MODE=rproxy): host:port of webui vite (webui/dockerfile, port 80).
+# NGINX_WEBUI_APP_HOST=webui:80
 NGINX_WALLBOARD_WEBUI_PATH=/opt/omnileads/static/webui-wallboard
 NGINX_PREMIUMREPORTS_WEBUI_PATH=/opt/omnileads/static/webui-premiumreports
 # -----------------------------------------------------------------------------

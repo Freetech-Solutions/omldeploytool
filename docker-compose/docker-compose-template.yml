@@ -88,6 +88,8 @@ x-django-common: &django-common
     DJANGO_HOSTNAME: ${DJANGO_HOSTNAME}
     DJANGO_ALLOW_ASYNC_UNSAFE: "true"
     DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE}
+    # System SMTP (Django): dummy by default in compose. Override EMAIL_* for a real
+    # relay. Email Pro channel (IMAP/SMTP per mailbox) is configured in the UI + email-fetch.
     EMAIL_BACKEND: "django.core.mail.backends.dummy.EmailBackend"
     EPHEMERAL_USER_TTL: ${EPHEMERAL_USER_TTL}
     GEARMAN_JOB_SERVERS: ${GEARMAN_JOB_SERVERS}
@@ -505,6 +507,8 @@ services:
       WEBSOCKETS_HOSTNAME: ${WEBSOCKET_HOSTNAME}
       WEBSOCKETS_PORT: ${WEBSOCKET_PORT}
       WEBUI_MODE: ${NGINX_WEBUI_MODE}
+      WEBUI_APP_PATH: ${NGINX_WEBUI_APP_PATH:-/opt/omnileads/static/webui-app}
+      WEBUI_APP_HOST: ${NGINX_WEBUI_APP_HOST:-webui:80}
       WALLBOARD_WEBUI_PATH: ${NGINX_WALLBOARD_WEBUI_PATH}
       PREMIUMREPORTS_WEBUI_PATH: ${NGINX_PREMIUMREPORTS_WEBUI_PATH}
       WSGI_PORT: ${UWSGI_PORT}
