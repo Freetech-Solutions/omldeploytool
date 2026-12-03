@@ -723,6 +723,13 @@ services:
     <<: *django-worker-common
     command: python manage.py actualizar_reporte_supervisores_scheduler
 
+  # Enterprise (enterprise_app): sincronización horaria del máximo de agentes concurrentes
+  # con el Register Server. Solo con imagen -enterprise: docker compose --profile enterprise
+  concurrency-scheduler:
+    <<: *django-worker-common
+    profiles: ["enterprise"]
+    command: python manage.py sincronizar_concurrencia_agentes_scheduler
+
   call-logger:
     build:
       context: ./$REPO_PATH/acd/

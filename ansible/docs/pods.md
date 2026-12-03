@@ -39,7 +39,7 @@ El agrupamiento lógico se hace con **pods de Podman** (un archivo `.pod` por po
 │    ├── red: omnileads (bridge)                                          │
 │    ├── pod: data_statefull.pod  → postgresql-server, minio-server       │
 │    ├── pod: omlapp_web.pod      → nginx, uwsgi, daphne, websockets, …   │
-│    ├── pod: enterprise.pod      → wallboard_*, bulk_messages            │
+│    ├── pod: enterprise.pod      → wallboard_*, bulk_messages, concur…   │
 │    └── contenedores sueltos     → haproxy, promtail (host / bridge)     │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -363,6 +363,7 @@ Orden típico: `acd-config` → `acd-server` → `acd-app` / `acd-channel-audit`
 | `wallboard_listener.service` | `oml-wallboard-server` | `APP_IMG` | Listener de eventos wallboard. |
 | `wallboard_worker.service` | `oml-wallboard-worker` | `APP_IMG` | Actualización de widgets inertes del wallboard. |
 | `bulk_messages.service` | `oml-bulk-messages-worker` | `APP_IMG` | Envío masivo de mensajes. |
+| `concurrency_scheduler.service` | `oml-concurrency-scheduler` | `APP_IMG` | Sincronización horaria del máximo de agentes concurrentes con el Register Server (`run_once`: una ejecución por hora en el cluster). Ejecución manual: `manage.py sincronizar_concurrencia_agentes`. |
 
 Rol Ansible: [`roles/addons`](../roles/addons/). Sin tag `-enterprise` en `APP_IMG`, no se crea el pod ni se ejecuta el rol.
 

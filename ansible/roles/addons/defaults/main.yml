@@ -7,3 +7,5 @@ addons_services:
     src: wallboard_worker.container
   - name: bulk_messages
     src: bulk_messages.container
+  - name: concurrency_scheduler
+    src: concurrency_scheduler.container

@@ -35,6 +35,9 @@ PSTN_EMULATOR_IP=10.22.72.99
 ---
 # --- OMniLeads images WEB
 APP_IMG=docker.io/freetechsolutions/omlapp:20261111-e8a55a17
+# Enterprise (APP_IMG con tag -enterprise): habilita los servicios de los addons
+# (concurrency-scheduler). Dejar comentado con la imagen community.
+#COMPOSE_PROFILES=enterprise
 NGINX_IMG=docker.io/omnileads/nginx:20261111-5a2d2f4d
 WS_IMG=docker.io/omnileads/websockets:20261111-f1c83db4
 

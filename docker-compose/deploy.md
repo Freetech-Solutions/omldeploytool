@@ -149,6 +149,7 @@ Workers que ejecutan tareas en segundo plano, listeners de eventos y schedulers 
 | **background-dialer-tasks** | `omnidialer_events_listener`. Escala con `OMNIDIALER_EVENTS_LISTENER_REPLICAS`. |
 | **dashboard-agent-scheduler** | Actualización programada del reporte del día actual por agente. |
 | **supervision-agentes-scheduler** | Actualización programada de los reportes de supervisores. |
+| **concurrency-scheduler** | Solo Enterprise (profile `enterprise`, `COMPOSE_PROFILES=enterprise` en `.env`). Sincroniza cada hora el máximo de agentes concurrentes con el Register Server (dejar en 1; usa `run_once`). Ejecución manual: `python manage.py sincronizar_concurrencia_agentes`. |
 | **call-logger** | Worker Gearman que recibe los eventos de llamadas emitidos por el ACD y los persiste en PostgreSQL (duración, disposición, etc.). |
 
 ---
