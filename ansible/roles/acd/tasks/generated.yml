@@ -97,6 +97,23 @@
     or (audiosocket_quadlet_removed.changed | default(false))
   tags: [install, upgrade, update]
 
+- name: ACD Verify TLS cert exists for acd-config WSS pinning
+  ansible.builtin.stat:
+    path: "{{ certs_location | default('/etc/omnileads/certs') }}/cert.pem"
+  register: acd_tls_cert_stat
+  tags: [install, upgrade, update]
+
+- name: ACD Assert TLS cert is a regular file before starting acd-config
+  ansible.builtin.assert:
+    that:
+      - acd_tls_cert_stat.stat.exists
+      - acd_tls_cert_stat.stat.isreg
+    fail_msg: >-
+      Falta el certificado TLS {{ certs_location | default('/etc/omnileads/certs') }}/cert.pem
+      que acd-config.service pinea para WSS. Ejecutar el rol prerequisitos (install/upgrade/update)
+      para copiar el cert del tenant (selfsigned/custom/certbot) en este host antes de iniciar ACD.
+  tags: [install, upgrade, update]
+
 - name: ACD Determine changed services
   ansible.builtin.set_fact:
     acd_changed_services: >-
@@ -111,6 +128,12 @@
               'acd-channel-audit.service'
             ]
             if acd_env_files is changed else []
+          )
+          +
+          (
+            ['acd-config.service']
+            if (prerequisitos_ssl_cert_changed | default(false) | bool)
+            else []
           )
           +
           (
@@ -170,6 +193,7 @@
   when: >-
     (acd_quadlet_units is changed)
     or (acd_env_files is changed)
+    or (prerequisitos_ssl_cert_changed | default(false) | bool)
     or (audiosocket_env_file.changed | default(false))
     or (audiosocket_quadlet.changed | default(false))
   tags: [install, upgrade, update]

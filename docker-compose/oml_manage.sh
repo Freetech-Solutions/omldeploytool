@@ -572,13 +572,30 @@ open_psql() {
 # -----------------------------------------------------------------------------
 # Open Redis CLI (interactive)
 # -----------------------------------------------------------------------------
+_redis_cli_auth_from_env() {
+    # Lee REDIS_USERNAME/REDIS_PASSWORD del .env del stack (Compose).
+    local user pass
+    user=""
+    pass=""
+    if [[ -f "$ENV_FILE" ]]; then
+        user=$(grep -E '^REDIS_USERNAME=' "$ENV_FILE" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' || true)
+        pass=$(grep -E '^REDIS_PASSWORD=' "$ENV_FILE" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' || true)
+    fi
+    if [[ -n "$pass" ]]; then
+        printf -- '--user %s -a %s --no-auth-warning' "${user:-omnileads}" "$pass"
+    fi
+}
+
 run_redis_cli() {
     if ! docker_compose ps -q redis &>/dev/null; then
         error "Service 'redis' is not running or does not exist."
         exit 1
     fi
+    local auth
+    auth=$(_redis_cli_auth_from_env)
     log "Opening redis-cli in 'redis'..."
-    docker_compose exec -it redis redis-cli
+    # shellcheck disable=SC2086
+    docker_compose exec -it redis redis-cli $auth
 }
 
 # -----------------------------------------------------------------------------
@@ -810,7 +827,10 @@ return out
 '
 
     local rows
-    rows=$(docker_compose exec -T redis redis-cli --raw EVAL "$lua_script" 0 "$now_fmt") || {
+    local auth
+    auth=$(_redis_cli_auth_from_env)
+    # shellcheck disable=SC2086
+    rows=$(docker_compose exec -T redis redis-cli $auth --raw EVAL "$lua_script" 0 "$now_fmt") || {
         error "Failed to query Redis for agents status"
         exit 1
     }

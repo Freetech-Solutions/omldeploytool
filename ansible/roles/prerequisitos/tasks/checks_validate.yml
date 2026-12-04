@@ -72,6 +72,7 @@
       # Vault (kamailio_webrtc_auth_eph_key se referencia desde runtime.yml -> vault_kamailio_webrtc_auth_eph_key)
       - kamailio_webrtc_auth_eph_key is defined and (kamailio_webrtc_auth_eph_key | string | length) > 0
       - django_secret_key is defined and (django_secret_key | string | length) > 0
+      - oml_internal_secret is defined and (oml_internal_secret | string | length) > 0
       - fqdn is defined and (fqdn | string | length) > 0
     fail_msg: >-
       Faltan variables globales requeridas en el inventario, group_vars/all/images.yml

@@ -94,6 +94,22 @@ STACK_UNITS_ORDER=(
 )
 
 DJANGO_ENV=/etc/default/django.env
+REDIS_ENV=/etc/default/redis.env
+
+# Auth flags for redis-cli when ACL is enabled (REDISCLI_* inside redis container;
+# for external redis-cli -h use django.env REDIS_USERNAME/REDIS_PASSWORD).
+redis_cli_auth_args() {
+    local user pass
+    user=$(grep -E '^REDIS_USERNAME=' "$DJANGO_ENV" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' || true)
+    pass=$(grep -E '^REDIS_PASSWORD=' "$DJANGO_ENV" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' || true)
+    if [[ -z "$pass" && -f "$REDIS_ENV" ]]; then
+        user=$(grep -E '^REDISCLI_USER=' "$REDIS_ENV" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' || true)
+        pass=$(grep -E '^REDISCLI_AUTH=' "$REDIS_ENV" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' || true)
+    fi
+    if [[ -n "$pass" ]]; then
+        printf -- '--user %s -a %s --no-auth-warning' "${user:-omnileads}" "$pass"
+    fi
+}
 ACD_ENV=/etc/default/acd.env
 BACKUP_ENV=/etc/default/backup.env
 MANAGE_PY=/opt/omnileads/ominicontacto/manage.py
@@ -608,16 +624,23 @@ show_bucket() {
 }
 
 redis_cli_launch() {
-    local host
-    host=$(grep -E '^REDIS' "$DJANGO_ENV" 2>/dev/null | head -1 | cut -d= -f2- || true)
+    local host auth
+    host=$(grep -E '^REDIS_HOSTNAME=' "$DJANGO_ENV" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' || true)
+    if [[ -z "$host" ]]; then
+        host=$(grep -E '^REDIS' "$DJANGO_ENV" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' || true)
+    fi
     [[ -n "$host" ]] || { error "No se pudo leer REDIS* de $DJANGO_ENV"; exit 1; }
-    podman run --rm -it docker.io/library/redis redis-cli -h "$host"
+    # shellcheck disable=SC2046
+    auth=$(redis_cli_auth_args)
+    # shellcheck disable=SC2086
+    podman run --rm -it docker.io/library/redis redis-cli -h "$host" $auth
 }
 
 redis_clean_cache() {
     read -rp "¿Flushall en Redis? (y/N): " ans
     [[ "$ans" =~ ^[Yy]$ ]] || { info "Cancelado"; return 0; }
     require_container_running "$CN_REDIS" || exit 1
+    # REDISCLI_* en redis.env autentica redis-cli dentro del contenedor
     podman exec "$CN_REDIS" redis-cli flushall
     success "Redis flushall OK"
 }
@@ -685,7 +708,10 @@ up_with_commands() {
 redis_cli_eval() {
     local lua_script=$1
     local now_fmt=$2
+    local auth
+    auth=$(redis_cli_auth_args)
     if container_running "$CN_REDIS"; then
+        # REDISCLI_* en redis.env autentica redis-cli dentro del contenedor
         podman exec "$CN_REDIS" redis-cli --raw EVAL "$lua_script" 0 "$now_fmt"
         return
     fi
@@ -698,7 +724,8 @@ redis_cli_eval() {
         error "Redis local no corre y no hay REDIS_HOSTNAME en $DJANGO_ENV"
         return 1
     }
-    podman run --rm --network=host docker.io/library/redis redis-cli -h "$host" --raw EVAL "$lua_script" 0 "$now_fmt"
+    # shellcheck disable=SC2086
+    podman run --rm --network=host docker.io/library/redis redis-cli -h "$host" $auth --raw EVAL "$lua_script" 0 "$now_fmt"
 }
 
 agents_status() {

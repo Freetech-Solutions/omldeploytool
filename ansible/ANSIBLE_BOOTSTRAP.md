@@ -128,6 +128,11 @@ El conjunto mínimo de claves esperadas por los playbooks es:
 # --- Postgres
 vault_postgres_password: "..."
 
+# --- Redis ACL (optional; empty / omit = no AUTH). Charset: [A-Za-z0-9._~-]
+# --- Enables default + omnileads with the same password (Kamailio needs default).
+# vault_redis_username: "omnileads"
+# vault_redis_password: "..."
+
 # --- Object Storage / S3 (MinIO o externo)
 vault_s3_http_admin_pass: "..."
 vault_bucket_access_key: "..."
@@ -141,6 +146,8 @@ vault_dialer_password: "..."
 
 # --- Django
 vault_django_secret_key: "..."
+# --- Secreto compartido entre Django, ACD, dialer y websocket-server (header X-OML-INTERNAL-SECRET)
+vault_oml_internal_secret: "..."
 
 # --- System SMTP (Django EMAIL_*). Only if email_smtp_relay: true in tenants_global
 # --- or tenant vars. Do not put the password in cleartext vars.yml.

@@ -104,6 +104,8 @@ services:
         max-file: "3"
     environment:
       - REDIS_ADDR=${REDIS_HOSTNAME}:${REDIS_PORT}
+      - REDIS_USER=${REDIS_USERNAME:-omnileads}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
 
   postgres-exporter:
     image: ${POSTGRES_EXPORTER_IMG}

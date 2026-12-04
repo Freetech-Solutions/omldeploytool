@@ -9,8 +9,8 @@ certs: custom
 fqdn: "{{ vault_tenant_example_1_fqdn }}"
 itsp_nodes: "{{ vault_tenant_example_1_itsp_nodes }}"
 kamailio_webrtc_iface: "{{ vault_digital_ocean_lan_nic }}"
-ssl_cert_file_name: "{{ vault_ssl_sephir_cert_file_name }}"
-ssl_key_file_name: "{{ vault_ssl_sephir_key_file_name }}"
+ssl_cert_file_name: "{{ vault_ssl_oml_cert_file_name }}"
+ssl_key_file_name: "{{ vault_ssl_oml_key_file_name }}"
 swap_space: 4G
 tenant_id: tenant_example_1
 TZ: America/Argentina/Cordoba
@@ -50,7 +50,7 @@ dialer_require_endpoints: false
 dialer_attempt_id_enabled: true
 
 # ------ Postgres
-postgres_password: "{{ vault_konecta_postgres_password }}"
+postgres_password: "{{ vault_postgres_password }}"
 postgres_shm: 1g
 postgres_max_wal_size: 2GB
 postgres_max_connections: 200
