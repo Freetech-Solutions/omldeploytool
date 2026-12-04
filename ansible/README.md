@@ -267,6 +267,7 @@ Global secrets referenced from `tenants_global.yml` include:
 | `vault_minio_http_admin_user` / `vault_minio_http_admin_pass`                                    | MinIO console                   |
 | `vault_bucket_name` / `vault_bucket_url` / `vault_bucket_access_key` / `vault_bucket_secret_key` | Object storage (defaults)       |
 | `vault_django_secret_key` / `vault_kamailio_webrtc_auth_eph_key`                                 | Django sessions & WebRTC auth   |
+| `vault_oml_internal_secret`                                                                      | Internal components (`OML_INTERNAL_SECRET`, header `X-OML-INTERNAL-SECRET`) |
 | `vault_acd_api_user` / `vault_acd_api_password`                                                  | Asterisk AMI                    |
 | `vault_dialer_password`                                                                          | Dialer API                      |
 | `vault_google_api_key` / `vault_google_cloud_projectid`                                          | Maps / GCP integrations         |

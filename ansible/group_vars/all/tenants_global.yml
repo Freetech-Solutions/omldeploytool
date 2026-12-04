@@ -43,6 +43,9 @@ notification_email: "{{ vault_notification_email }}"
 kamailio_webrtc_auth_eph_key: "{{ vault_kamailio_webrtc_auth_eph_key }}"
 # --- Django SECRET_KEY (sessions, CSRF, signed cookies)
 django_secret_key: "{{ vault_django_secret_key }}"
+# --- Shared secret for internal components (Django, ACD, dialer, websocket-server).
+# --- Sent as header X-OML-INTERNAL-SECRET. Define vault_oml_internal_secret in vault.yml.
+oml_internal_secret: "{{ vault_oml_internal_secret }}"
 
 # --- Session Cookie Age, is the time in seconds that will last 
 # --- the https session when inactivity
@@ -212,6 +215,13 @@ voicebot_password: "{{ vault_voicebot_password | default('', true) }}"
 #####################################################################################################
 #                                       REDIS                                                       #
 #####################################################################################################
+# Redis ACL (Redis 7). Empty password = no AUTH (open default user).
+# Password charset for conf/Kamailio URL: [A-Za-z0-9._~-] (no @ : / # ! or spaces).
+# default user stays enabled with the same password (Kamailio db_redis = AUTH password only).
+# redis_username is for Python clients (REDIS_USERNAME / ACL user omnileads).
+redis_username: "{{ vault_redis_user | default('omnileads', true) }}"
+redis_password: "{{ vault_redis_pass | default('', true) }}"
+
 # Redis performance tuning
 # https://loadforge.com/guides/enhancing-redis-performance-top-configuration-tweaks-to-accelerate-data-access
 # scale_redis: True

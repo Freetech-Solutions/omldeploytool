@@ -67,7 +67,7 @@
     - update
   when: force_image_pull | bool or redis_image_cache.rc != 0
 
-- name: REDIS Template files for scale tunnings are rendered
+- name: REDIS Template redis.conf when scale tunings or ACL password are set
   template:
     src: '{{ item.src }}'
     dest: '{{ item.dest }}'
@@ -78,7 +78,9 @@
     - install
     - upgrade
     - update
-  when: scale_redis is defined and (scale_redis | bool)
+  when: >
+    (scale_redis is defined and (scale_redis | bool))
+    or (redis_password is defined and (redis_password | string | length) > 0)
 
 - name: REDIS Enable and start service
   systemd:

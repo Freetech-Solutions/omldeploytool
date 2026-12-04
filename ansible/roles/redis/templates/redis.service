@@ -13,7 +13,7 @@ EnvironmentFile=/etc/default/redis.env
 Label=tier=backend
 PodmanArgs=--cgroups=no-conmon
 Volume=oml_redis:/data
-{% if scale_redis is defined and (scale_redis | bool) %}
+{% if (scale_redis is defined and (scale_redis | bool)) or (redis_password is defined and (redis_password | string | length) > 0) %}
 Volume=/etc/omnileads/redis.conf:/usr/local/etc/redis/redis.conf:ro
 Exec=redis-server /usr/local/etc/redis/redis.conf
 {% endif %}

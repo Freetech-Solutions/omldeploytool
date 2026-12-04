@@ -106,6 +106,10 @@ SIP_SECRET_KEY=${AUTHEPH_SK}
 # Django SECRET_KEY (sessions, CSRF, signed cookies)
 DJANGO_SECRET_KEY=s1+*bfrvb@=k@c&9=pm!0sijjewneu5p5rojil#q+!a2y&as-4
 
+# Shared secret for internal components (Django, ACD, dialer, websocket-server).
+# Sent as header X-OML-INTERNAL-SECRET and as /channels/omnidialer/<secret> path segment.
+OML_INTERNAL_SECRET=CHANGE_ME_OML_INTERNAL_SECRET
+
 # Django ALLOWED_HOSTS (fqdn + host IP + localhost; optional extra hosts comma-separated)
 DJANGO_ALLOWED_HOSTS=${FQDN},${OML_HOSTNAME},127.0.0.1,omlapp,nginx
 # Django CSRF TRUSTED ORIGINS (comma-separated list of allowed origins)
@@ -248,6 +252,12 @@ WEBSOCKET_LOGGER=DEBUG:fts.oml.services.websockets;INFO:websockets.server
 # --- IP or hostname that each instance will invoke when locating the other    
 WEBSOCKET_REDIS_HOSTNAME=redis://redis:6379
 
+# Session /consumers auth: call Django ws-auth and allow browser Origin
+WEBSOCKET_DJANGO_HOSTNAME=${DJANGO_HOSTNAME}
+WEBSOCKET_DJANGO_PORT=${UWSGI_PORT}
+# Comma-separated Origins (must match the URL the browser uses)
+WS_ALLOWED_ORIGINS=https://${FQDN}
+
 #########################################################################################################
 #                                           KAMAILIO                                                    #
 #########################################################################################################
@@ -319,6 +329,11 @@ NGINX_PREMIUMREPORTS_WEBUI_PATH=/opt/omnileads/static/webui-premiumreports
 # of the external hostname of the OMniLeads Data Stateless Server.
 REDIS_HOSTNAME=redis
 REDIS_PORT=6379
+# ACL (Redis 7). Empty REDIS_PASSWORD = no AUTH.
+# Enables default + omnileads with the same password (Kamailio db_redis = AUTH password only).
+# Charset for conf/Kamailio URL: [A-Za-z0-9._~-] (no @ : / # ! or spaces).
+REDIS_USERNAME=omnileads
+REDIS_PASSWORD=oml-redis-dev-pass
 
 # ------------------------------------------------------------------------------
 # --- On test-env or dev-env you must set the RTPENGINE_HOSTNAME variable with "rtpengine" string
@@ -393,8 +408,8 @@ DIALER_REDIS_SERVER=${REDIS_HOSTNAME}
 DIALER_REDIS_PORT=${REDIS_PORT}
 DIALER_REDIS_DB=3
 
-# --- OML Websocket channel path (adjust if OML is running in other host)
-DIALER_DCHANNELS_URL=wss://${NGINX_HOSTNAME}/channels/omnidialer/${DIALER_PASSWORD}
+# --- OML Websocket channel path base (dialer-api appends /${OML_INTERNAL_SECRET})
+DIALER_DCHANNELS_URL=wss://${NGINX_HOSTNAME}/channels/omnidialer
 
 # --- Postgres dialer conn params (misma instancia que OML; DB dedicada omnidialer)
 DIALER_POSTGRES_USER=${POSTGRES_USER}
