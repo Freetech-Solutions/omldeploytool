@@ -9,6 +9,10 @@ OML_HOSTNAME=127.0.0.1
 PUBLIC_IP=${OML_HOSTNAME}
 # If you want to use a FQDN, set it here
 FQDN=omnileads.sephir.tech
+
+# TLS presented by nginx (WSS pin of acd-conf-generator must match this leaf).
+NGINX_CERTS_DIR=.custom_conf/certs
+NGINX_CERT_FILE=.custom_conf/certs/cert.pem
 # --- Timezone for the environment
 TZ=America/Argentina/Cordoba
 # --- If you want to use the docker-compose scale option, set this variable to true
@@ -190,6 +194,9 @@ ACD_WEBHOOK_TRANSFER_TTL=10
 SHORTCALL_DURATION_THRESHOLD_SEC=5
 # Failover cola → destinos no-campaña (IVR/TC/…) vía dialplan. false = solo campaña→campaña.
 FAILOVER_DIALPLAN_ENABLED=false
+# NOTSURE AMD: false = EXIT_AMD. AGENT = campañas sin voicebot; VOICEBOT = con voicebot.
+AMD_ALLOW_NOTSURE_TO_AGENT=false
+AMD_ALLOW_NOTSURE_TO_VOICEBOT=false
 ACD_REC_PATH=/var/spool/asterisk/recording
 # AMDREC=True: MixMonitor + upload async de samples AMD a recordings/amd/ (dataset ML). Default off.
 # Debe estar en acd-server y acd-app (mismo valor).
