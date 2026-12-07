@@ -251,7 +251,8 @@ x-acd-ari-env: &acd-ari-env
   TENANT_ID: ${FQDN}
   REDIS_HOST: ${REDIS_HOSTNAME}
   RECORDING_BASE_PATH: /var/spool/asterisk/recording
-  # AMDREC=True: upload async de samples AMD a recordings/amd/. Requiere mismo flag en acd-server.
+  # AMDREC=True: upload async (amd_monitor.py → amd/YYYY-MM-DD/). No es MixMonitor.
+  # MixMonitor: AMD_SAMPLE_REC=1 solo en acd-server (dialplan [amd]).
   AMDREC: ${AMDREC:-False}
   AUDIOSOCKET_ADDR: ${AUDIOSOCKET_ADDR:-audiosocket:9092}
   AUDIOSOCKET_SESSION_TTL_SEC: ${AUDIOSOCKET_SESSION_TTL_SEC:-3600}
@@ -305,8 +306,8 @@ x-asterisk-server-env: &asterisk-server-env
   TZ: ${TZ}
   WEBRTC_PROXY_HOSTNAME: ${KAMAILIO_WEBRTC_HOSTNAME:-kamailio-webrtc}
   WEBRTC_PROXY_PORT: ${KAMAILIO_WEBRTC_UDP_PORT:-10060}
-  # AMDREC=True: MixMonitor del recorte AMD (samples ML). Default off.
-  AMDREC: ${AMDREC:-False}
+  # MixMonitor del recorte AMD (samples ML). Dialplan [amd] lee AMD_SAMPLE_REC=1.
+  AMD_SAMPLE_REC: ${AMD_SAMPLE_REC:-0}
   OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
 
 # Asterisk Conf Generator common template

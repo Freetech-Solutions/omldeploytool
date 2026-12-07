@@ -198,8 +198,10 @@ FAILOVER_DIALPLAN_ENABLED=false
 AMD_ALLOW_NOTSURE_TO_AGENT=false
 AMD_ALLOW_NOTSURE_TO_VOICEBOT=false
 ACD_REC_PATH=/var/spool/asterisk/recording
-# AMDREC=True: MixMonitor + upload async de samples AMD a recordings/amd/ (dataset ML). Default off.
-# Debe estar en acd-server y acd-app (mismo valor).
+# AMD_SAMPLE_REC=1 (acd-server): MixMonitor en dialplan [amd] → recording/amd/*.wav
+# AMDREC=True (acd-app): upload async con amd_monitor.py → s3://…/amd/YYYY-MM-DD/
+# Son flags distintos: grabar ≠ subir.
+AMD_SAMPLE_REC=1
 AMDREC=True
 
 # Voicebot AudioSocket (ARI externalMedia). Host:port visto desde acd-app / Asterisk.

@@ -60,6 +60,70 @@
   when: oml_has_omlapp_web | default(false) | bool
   tags: [install, upgrade, update]
 
+# omnidialer.sql sólo se ejecuta (docker-entrypoint-initdb.d) al inicializar un
+# volumen de Postgres vacío: en instalaciones existentes los índices nuevos NO se
+# crean con el SQL. Esta tarea los asegura de forma idempotente y sin bloquear
+# escrituras (CONCURRENTLY). El worker del dialer mantiene una red de seguridad
+# equivalente (_ensure_dialer_indexes_once) para despliegues fuera de Ansible.
+- name: DIALER Resolve host that ensures omnidialer DB indexes
+  ansible.builtin.set_fact:
+    dialer_db_index_host: >-
+      {{ (groups['omlapp_web'] | default([]) + groups['omnileads_aio'] | default([])) | unique | first }}
+  when: groups['omlapp_web'] | default([]) | length > 0 or groups['omnileads_aio'] | default([]) | length > 0
+  changed_when: false
+  tags: [upgrade, update]
+
+- name: DIALER Wait for PostgreSQL before ensuring omnidialer indexes
+  ansible.builtin.wait_for:
+    host: "{{ postgres_host | trim }}"
+    port: "{{ postgres_port }}"
+    timeout: 120
+  when:
+    - dialer_db_index_host is defined
+    - inventory_hostname == dialer_db_index_host
+  tags: [upgrade, update]
+
+- name: DIALER Ensure contact_in_campaign indexes (idempotent, CONCURRENTLY)
+  community.postgresql.postgresql_idx:
+    db: omnidialer
+    login_host: "{{ postgres_host | trim }}"
+    login_port: "{{ postgres_port }}"
+    login_user: "{{ postgres_user }}"
+    login_password: "{{ postgres_password }}"
+    schema: public
+    table: contact_in_campaign
+    idxname: "{{ item.name }}"
+    columns: "{{ item.columns }}"
+    idxtype: btree
+    cond: "{{ item.cond | default(omit) }}"
+    concurrent: true
+    state: present
+  loop:
+    - { name: idx_contact_in_campaign_camp_status, columns: [id_campaign, status] }
+    - { name: idx_contact_in_campaign_camp_final_status, columns: [id_campaign, final_status] }
+    - { name: idx_cic_camp_sched_aborted, columns: [id_campaign], cond: "schedule_aborted = true" }
+  register: dialer_db_indexes
+  # No bloquea el upgrade: si falla, el worker reintenta la construcción solo.
+  ignore_errors: true
+  when:
+    - dialer_db_index_host is defined
+    - inventory_hostname == dialer_db_index_host
+  tags: [upgrade, update]
+
+- name: DIALER Warn if omnidialer indexes could not be ensured
+  ansible.builtin.debug:
+    msg: >-
+      No se pudieron asegurar los índices de contact_in_campaign
+      ({{ item.item.name }}): {{ item.msg | default('error desconocido') }}.
+      El worker del dialer reintentará la creación.
+  loop: "{{ dialer_db_indexes.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.name | default('') }}"
+  when:
+    - dialer_db_indexes is defined
+    - item.failed | default(false)
+  tags: [upgrade, update]
+
 - name: DIALER Deploy Quadlet dialer API (omlapp_web pod)
   ansible.builtin.template:
     src: "{{ item.src }}"
