@@ -1,21 +1,21 @@
 ---
 # --- OMniLeads images WEB
 APP_IMG: docker.io/freetechsolutions/omlapp:20261130-85915684
-NGINX_IMG: docker.io/freetechsolutions/nginx:20261119-689697c7
-WS_IMG: docker.io/omnileads/websockets:20261111-f1c83db4
+NGINX_IMG: docker.io/freetechsolutions/nginx:20261201-272756af
+WS_IMG: docker.io/freetechsolutions/websockets:20261203-b03f15e9
 
 # --- OMniLeads images TEL
-ACD_IMG: docker.io/freetechsolutions/acd:20261130-ceb8b71e
-KAMAILIO_IMG: docker.io/freetechsolutions/kamailio:20261201-dda36d9b
+ACD_IMG: docker.io/freetechsolutions/acd:20261207-361bac76
+KAMAILIO_IMG: docker.io/freetechsolutions/kamailio:20261202-9665c4d3
 RTPENGINE_IMG: docker.io/freetechsolutions/rtpengine:20261124-abca31dc
 CALLREC_COMPRESSOR_IMG: docker.io/freetechsolutions/callrec_compressor:20260930-1ada2b56
 CALLREC_TRANSCRIBER_IMG: docker.io/freetechsolutions/callrec_transcriber:20260930-1ada2b56
-FASTAGI_IMG: docker.io/omnileads/fastagi:20261111-7e0ee29f
-AUDIOSOCKET_IMG: docker.io/omnileads/audiosocket:20261120-3b78a0b3
+FASTAGI_IMG: docker.io/freetechsolutions/fastagi:20261202-60f13897
+AUDIOSOCKET_IMG: docker.io/omnileads/audiosocket:20261202-7fa7afad
 
 # --- OMniLeads images DIALER
-DIALER_API_IMG: docker.io/freetechsolutions/dialer_api:20261120-fadcf8b1
-DIALER_WORKER_IMG: docker.io/freetechsolutions/dialer_worker:20261120-fadcf8b1
+DIALER_API_IMG: docker.io/freetechsolutions/dialer_api:20261207-9b759909
+DIALER_WORKER_IMG: docker.io/freetechsolutions/dialer_worker:20261207-9b759909
 
 # --- OMniLeads utilities images
 BACKUP_RESTORE_IMG: docker.io/freetechsolutions/backup_restore:20261111-1cb48093
