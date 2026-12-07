@@ -4,6 +4,7 @@ Description=OmniLeads DATA Stateful Pod
 
 [Pod]
 Network={{ oml_network }}
+PodmanArgs=--exit-policy=continue
 
 PublishPort={{ omni_ip_lan }}:5432:5432
 PublishPort={{ omni_ip_lan }}:9000:9000

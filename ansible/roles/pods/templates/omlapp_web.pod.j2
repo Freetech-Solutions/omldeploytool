@@ -4,6 +4,7 @@ Description=OmniLeads Web Pod
 
 [Pod]
 Network={{ oml_network }}
+PodmanArgs=--exit-policy=continue
 
 {# Con grupo edge, HAProxy es el borde público: nginx solo en LAN. #}
 {# Sin edge (AIO clásico), nginx termina TLS en todas las interfaces. #}

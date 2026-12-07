@@ -85,7 +85,7 @@
 
 - name: DIALER Ensure contact_in_campaign indexes (idempotent, CONCURRENTLY)
   community.postgresql.postgresql_idx:
-    db: omnidialer
+    login_db: omnidialer
     login_host: "{{ postgres_host | trim }}"
     login_port: "{{ postgres_port }}"
     login_user: "{{ postgres_user }}"
