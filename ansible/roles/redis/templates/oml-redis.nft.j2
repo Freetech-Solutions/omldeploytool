@@ -17,6 +17,7 @@ table inet oml_redis {
 
   chain redis {
     type filter hook prerouting priority -150; policy accept;
+    fib daddr type != local accept
     tcp dport {{ redis_port | default(6379) }} ip saddr @redis_clients accept
     tcp dport {{ redis_port | default(6379) }} drop
     meta nfproto ipv6 tcp dport {{ redis_port | default(6379) }} drop

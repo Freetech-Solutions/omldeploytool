@@ -17,6 +17,7 @@ table inet oml_postgres {
 
   chain postgres {
     type filter hook prerouting priority -150; policy accept;
+    fib daddr type != local accept
     tcp dport {{ postgres_port | default(5432) }} ip saddr @postgres_clients accept
     tcp dport {{ postgres_port | default(5432) }} drop
     meta nfproto ipv6 tcp dport {{ postgres_port | default(5432) }} drop

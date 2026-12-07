@@ -18,6 +18,7 @@ table inet oml_minio {
 
   chain minio {
     type filter hook prerouting priority -150; policy accept;
+    fib daddr type != local accept
     tcp dport { {{ minio_api_port | default(9000) }}, {{ minio_console_port | default(9001) }} } ip saddr @minio_clients accept
     tcp dport { {{ minio_api_port | default(9000) }}, {{ minio_console_port | default(9001) }} } drop
     meta nfproto ipv6 tcp dport { {{ minio_api_port | default(9000) }}, {{ minio_console_port | default(9001) }} } drop

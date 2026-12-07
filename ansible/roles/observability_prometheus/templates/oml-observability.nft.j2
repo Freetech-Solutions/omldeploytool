@@ -17,6 +17,7 @@ table inet oml_observability {
 
   chain observability {
     type filter hook prerouting priority -150; policy accept;
+    fib daddr type != local accept
     tcp dport { {{ observability_nftables_ports | join(', ') }} } ip saddr @observability_clients accept
     tcp dport { {{ observability_nftables_ports | join(', ') }} } drop
     meta nfproto ipv6 tcp dport { {{ observability_nftables_ports | join(', ') }} } drop

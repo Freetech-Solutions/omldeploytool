@@ -17,6 +17,7 @@ table inet oml_gearman {
 
   chain gearman {
     type filter hook prerouting priority -150; policy accept;
+    fib daddr type != local accept
     tcp dport {{ gearman_port | default(4730) }} ip saddr @gearman_clients accept
     tcp dport {{ gearman_port | default(4730) }} drop
     meta nfproto ipv6 tcp dport {{ gearman_port | default(4730) }} drop

@@ -30,6 +30,9 @@ table inet oml_nginx {
 
   chain nginx {
     type filter hook prerouting priority -150; policy accept;
+    # Solo filtrar tráfico dirigido a este host (PublishPort antes del DNAT);
+    # no bloquear salidas de contenedores (bridge Podman) hacia 80/443/9191 externos.
+    fib daddr type != local accept
 
     tcp dport 9191 ip saddr @nginx_stats_clients accept
     tcp dport 9191 drop
