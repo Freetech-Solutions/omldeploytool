@@ -14,9 +14,10 @@ Label=tier=telephony
 PodmanArgs=--cgroups=no-conmon
 Volume=asterisk_conf:/home/omnileads/astconf
 Volume=asterisk_sounds:/home/omnileads/sounds
-# Pinea solo el cert público de nginx (no expone key.pem). Debe coincidir con el
-# cert activo del tenant en certs_location; al rotar cert.pem hay que reiniciar el
-# contenedor porque el bind-mount de archivo queda atado al inode anterior.
+# Pinea solo el cert público de nginx (no expone key.pem). Debe ser el mismo leaf
+# que sirve nginx desde certs_location; si difieren aparece CERTIFICATE_VERIFY_FAILED.
+# Al rotar cert.pem hay que reiniciar el contenedor porque el bind-mount de archivo
+# queda atado al inode anterior.
 Volume={{ certs_location | default('/etc/omnileads/certs') }}/cert.pem:/etc/omnileads/certs/cert.pem:ro
 WorkingDir=/opt/asterisk/workers/
 PodmanArgs=--entrypoint=python

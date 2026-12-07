@@ -229,6 +229,9 @@ x-acd-ari-env: &acd-ari-env
   ACD_WEBHOOK_TRANSFER_TTL: ${ACD_WEBHOOK_TRANSFER_TTL}
   SHORTCALL_DURATION_THRESHOLD_SEC: ${SHORTCALL_DURATION_THRESHOLD_SEC:-5}
   FAILOVER_DIALPLAN_ENABLED: ${FAILOVER_DIALPLAN_ENABLED:-false}
+  # NOTSURE AMD: false = EXIT_AMD. AGENT = campañas sin voicebot; VOICEBOT = con voicebot.
+  AMD_ALLOW_NOTSURE_TO_AGENT: ${AMD_ALLOW_NOTSURE_TO_AGENT:-false}
+  AMD_ALLOW_NOTSURE_TO_VOICEBOT: ${AMD_ALLOW_NOTSURE_TO_VOICEBOT:-false}
   ARI_URL: http://${ACD_HOSTNAME}:${ACD_ARI_PORT}
   ARI_USER: ${ACD_AMI_USER}
   ARI_PASSWORD: ${ACD_AMI_PASSWORD}
@@ -248,7 +251,8 @@ x-acd-ari-env: &acd-ari-env
   TENANT_ID: ${FQDN}
   REDIS_HOST: ${REDIS_HOSTNAME}
   RECORDING_BASE_PATH: /var/spool/asterisk/recording
-  # AMDREC=True: upload async de samples AMD a recordings/amd/. Requiere mismo flag en acd-server.
+  # AMDREC=True: upload async (amd_monitor.py → amd/YYYY-MM-DD/). No es MixMonitor.
+  # MixMonitor: AMD_SAMPLE_REC=1 solo en acd-server (dialplan [amd]).
   AMDREC: ${AMDREC:-False}
   AUDIOSOCKET_ADDR: ${AUDIOSOCKET_ADDR:-audiosocket:9092}
   AUDIOSOCKET_SESSION_TTL_SEC: ${AUDIOSOCKET_SESSION_TTL_SEC:-3600}
@@ -302,8 +306,8 @@ x-asterisk-server-env: &asterisk-server-env
   TZ: ${TZ}
   WEBRTC_PROXY_HOSTNAME: ${KAMAILIO_WEBRTC_HOSTNAME:-kamailio-webrtc}
   WEBRTC_PROXY_PORT: ${KAMAILIO_WEBRTC_UDP_PORT:-10060}
-  # AMDREC=True: MixMonitor del recorte AMD (samples ML). Default off.
-  AMDREC: ${AMDREC:-False}
+  # MixMonitor del recorte AMD (samples ML). Dialplan [amd] lee AMD_SAMPLE_REC=1.
+  AMD_SAMPLE_REC: ${AMD_SAMPLE_REC:-0}
   OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
 
 # Asterisk Conf Generator common template
@@ -316,8 +320,7 @@ x-asterisk-conf-generator-common: &asterisk-conf-generator-common
     - asterisk_conf:/home/omnileads/astconf
     - asterisk_sounds:/home/omnileads/sounds
     # Leaf que presenta nginx. astconf.py lo pinea; el hostname (nginx) no está en el SAN.
-    # Si habilitás .custom_conf/certs/ en nginx, definí NGINX_CERT_FILE=.custom_conf/certs/cert.pem
-    # o apuntá este volumen al mismo cert.pem que sirve nginx.
+    # Debe ser el mismo cert.pem de NGINX_CERTS_DIR (ej. .custom_conf/certs/cert.pem).
     - ${NGINX_CERT_FILE:-${REPO_PATH}/nginx/source/certs/cert.pem}:/etc/omnileads/certs/cert.pem:ro
 
 # Asterisk Conf Generator environment variables
@@ -552,7 +555,8 @@ services:
     volumes:
       - django_static:/opt/omnileads/static
       - django_callrec_zip:/opt/omnileads/asterisk/var/spool/asterisk/monitor
-      # - .custom_conf/certs/:/etc/omnileads/certs:ro
+      # Leaf+key que presenta nginx. Debe coincidir con NGINX_CERT_FILE (pin WSS de acd-conf-generator).
+      - ${NGINX_CERTS_DIR:-${REPO_PATH}/nginx/source/certs}:/etc/omnileads/certs:ro
 
   omlapp:
     build:

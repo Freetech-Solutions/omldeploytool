@@ -110,7 +110,8 @@
       - acd_tls_cert_stat.stat.isreg
     fail_msg: >-
       Falta el certificado TLS {{ certs_location | default('/etc/omnileads/certs') }}/cert.pem
-      que acd-config.service pinea para WSS. Ejecutar el rol prerequisitos (install/upgrade/update)
+      que acd-config.service pinea para WSS (debe ser el mismo leaf que monta nginx).
+      Ejecutar el rol prerequisitos (install/upgrade/update)
       para copiar el cert del tenant (selfsigned/custom/certbot) en este host antes de iniciar ACD.
   tags: [install, upgrade, update]
 
