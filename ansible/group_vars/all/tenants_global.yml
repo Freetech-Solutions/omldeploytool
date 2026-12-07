@@ -158,7 +158,10 @@ bucket_region: us-east-1
 #                                       TTS & STT                                      #
 #####################################################################################################
 
-# openai, gemini, gcp (google cloud STT) or local (faster-whisper)
+# Enable or disable the callrec_transcriber container inside callrec_processor.pod.
+# Set to false (or callrec_transcriptions_engine: none/disabled) to run only callrec_compressor.
+callrec_transcriber_enabled: true
+# openai, gemini, gcp (google cloud STT), local (faster-whisper), or none/disabled
 callrec_transcriptions_engine: local
 # for Gemini STT use the API key from the Google Cloud project
 # for OpenAI STT use the API key from the OpenAI account

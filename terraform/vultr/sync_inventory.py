@@ -3,11 +3,17 @@
 
 Uso, desde cualquier directorio:
 
-    terraform/vultr/sync_inventory.py <tenant>
+    terraform/vultr/sync_inventory.py <tenant | ruta/en/instances | ruta/a/inventory.yml>
+
+Ejemplos:
+
+    ./sync_inventory.py tenants/prod/myagro
+    ./sync_inventory.py ../../ansible/instances/tenants/prod/myagro/inventory.yml
+    ./sync_inventory.py /ruta/absoluta/a/inventory.yml
 
 Lee `terraform output -json ansible_hosts` del ultimo init (el Space de ese
-tenant) y rellena ansible/instances/<tenant>/inventory.yml. No crea hosts ni
-grupos: si un nombre del output no esta en el inventario, termina con error.
+tenant) y rellena el inventory.yml indicado. No crea hosts ni grupos: si un
+nombre del output no esta en el inventario, termina con error.
 """
 
 import json
@@ -16,6 +22,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+INSTANCES_DIR = ROOT / "ansible" / "instances"
 TERRAFORM_DIR = ROOT / "terraform" / "vultr"
 
 
@@ -24,13 +31,42 @@ def fail(message):
     sys.exit(1)
 
 
-def tenant_name(argv):
-    if len(argv) != 2 or not argv[1]:
-        fail("Uso: sync_inventory.py <tenant>")
-    name = argv[1]
-    if any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for char in name):
-        fail("El tenant solo puede tener letras, numeros, _ y -.")
-    return name
+def resolve_inventory(argv):
+    if len(argv) != 2 or not argv[1].strip():
+        fail("Uso: sync_inventory.py <tenant | ruta/en/instances | ruta/a/inventory.yml>")
+
+    raw = argv[1].strip()
+    candidate = Path(raw).expanduser()
+
+    # 1. Ruta directa (absoluta o relativa al directorio actual)
+    if candidate.is_file():
+        return candidate.resolve()
+    if candidate.is_dir():
+        inv = candidate / "inventory.yml"
+        if inv.is_file():
+            return inv.resolve()
+        if candidate.is_absolute() or ".." in candidate.parts:
+            fail("No existe {0}".format(inv))
+
+    if candidate.is_absolute() or ".." in candidate.parts:
+        fail("No existe {0}".format(candidate))
+
+    # 2. Ruta relativa dentro de ansible/instances/ (ej: myagro, tenants/prod/myagro)
+    under_instances = INSTANCES_DIR / candidate
+    if under_instances.is_file():
+        return under_instances.resolve()
+    if under_instances.is_dir():
+        inv = under_instances / "inventory.yml"
+        if inv.is_file():
+            return inv.resolve()
+        fail("No existe {0}".format(inv))
+
+    expected = (
+        under_instances
+        if candidate.suffix in (".yml", ".yaml")
+        else (under_instances / "inventory.yml")
+    )
+    fail("No existe {0}".format(expected))
 
 
 def load_ansible_hosts():
@@ -56,17 +92,24 @@ def fill_inventory(path, hosts):
     lines = path.read_text().splitlines()
     known = set()
     current = None
+    current_indent = -1
     out = []
     for line in lines:
-        name = line.strip().rstrip(":").strip()
-        if name in hosts and line.strip().endswith(":"):
-            current = name
-            known.add(name)
-        elif current and line.strip().startswith("ansible_host:"):
-            line = "{0}: {1}".format(line.split(":", 1)[0], hosts[current]["ansible_host"])
-        elif current and line.strip().startswith("omni_ip_lan:"):
-            line = "{0}: {1}".format(line.split(":", 1)[0], hosts[current]["omni_ip_lan"])
+        stripped = line.strip()
+        indent = len(line) - len(line.lstrip(" "))
+        if current is not None and stripped and not stripped.startswith("#") and indent <= current_indent:
             current = None
+            current_indent = -1
+
+        name = stripped.rstrip(":").strip()
+        if name in hosts and stripped.endswith(":"):
+            current = name
+            current_indent = indent
+            known.add(name)
+        elif current and stripped.startswith("ansible_host:"):
+            line = "{0}: {1}".format(line.split(":", 1)[0], hosts[current]["ansible_host"])
+        elif current and stripped.startswith("omni_ip_lan:"):
+            line = "{0}: {1}".format(line.split(":", 1)[0], hosts[current]["omni_ip_lan"])
         out.append(line)
 
     missing = sorted(set(hosts) - known)
@@ -76,10 +119,7 @@ def fill_inventory(path, hosts):
 
 
 def main():
-    tenant = tenant_name(sys.argv)
-    inventory = ROOT / "ansible" / "instances" / tenant / "inventory.yml"
-    if not inventory.is_file():
-        fail("No existe {0}".format(inventory))
+    inventory = resolve_inventory(sys.argv)
     hosts = load_ansible_hosts()
     fill_inventory(inventory, hosts)
     print("Inventario actualizado: {0} ({1} hosts)".format(inventory, len(hosts)))

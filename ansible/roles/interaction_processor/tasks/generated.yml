@@ -1,4 +1,20 @@
 
+- name: INTERACTION_PROCESSOR Resolve callrec_transcriber effective state
+  ansible.builtin.set_fact:
+    _callrec_transcriber_enabled: >-
+      {{
+        (callrec_transcriber_enabled | default(true) | bool)
+        and (
+          (callrec_transcriptions_engine | default('local') | string | trim | lower)
+          not in ['', 'none', 'disabled', 'false', 'off']
+        )
+      }}
+  changed_when: false
+  tags:
+    - install
+    - upgrade
+    - update
+
 - name: INTERACTION_PROCESSOR environment variables
   template:
     src: "callrec_processor.env"
@@ -13,16 +29,60 @@
     - upgrade
     - update
 
-- name: INTERACTION_PROCESSOR Deploy Quadlet templates
+- name: INTERACTION_PROCESSOR Deploy compressor Quadlet template
   template:
-    src: "{{ item.src }}"
-    dest: "{{ item.dest }}"
+    src: "callrec_compressor.service"
+    dest: "/etc/containers/systemd/callrec_compressor.container"
     mode: "0644"
-  register: interaction_processor_quadlets
+  register: callrec_compressor_quadlet
   notify: Restart interaction_processor services
-  loop:
-    - { src: "callrec_compressor.service", dest: "/etc/containers/systemd/callrec_compressor.container" }
-    - { src: "callrec_transcriber.service", dest: "/etc/containers/systemd/callrec_transcriber.container" }
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: INTERACTION_PROCESSOR Deploy transcriber Quadlet template
+  template:
+    src: "callrec_transcriber.service"
+    dest: "/etc/containers/systemd/callrec_transcriber.container"
+    mode: "0644"
+  register: callrec_transcriber_quadlet
+  notify: Restart interaction_processor services
+  when: _callrec_transcriber_enabled | bool
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: INTERACTION_PROCESSOR Stat transcriber Quadlet when disabled
+  ansible.builtin.stat:
+    path: /etc/containers/systemd/callrec_transcriber.container
+  register: callrec_transcriber_unit_stat
+  when: not (_callrec_transcriber_enabled | bool)
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: INTERACTION_PROCESSOR Stop transcriber service when disabled
+  ansible.builtin.systemd:
+    name: callrec_transcriber.service
+    state: stopped
+  failed_when: false
+  when:
+    - not (_callrec_transcriber_enabled | bool)
+    - callrec_transcriber_unit_stat.stat.exists | default(false)
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: INTERACTION_PROCESSOR Remove transcriber Quadlet when disabled
+  ansible.builtin.file:
+    path: /etc/containers/systemd/callrec_transcriber.container
+    state: absent
+  register: callrec_transcriber_quadlet_removed
+  when: not (_callrec_transcriber_enabled | bool)
   tags:
     - install
     - upgrade
@@ -33,22 +93,18 @@
     interaction_processor_changed_services: >-
       {{
         (
-          (
-            ['callrec_compressor.service', 'callrec_transcriber.service']
-            if interaction_processor_env_file.changed else []
-          )
-          +
-          (
-            interaction_processor_quadlets.results | default([])
-            | selectattr('changed', 'equalto', true)
-            | map(attribute='dest')
-            | map('basename')
-            | map('replace', '.container', '.service')
-            | list
-          )
+          ['callrec_compressor.service']
+          if (interaction_processor_env_file.changed or callrec_compressor_quadlet.changed)
+          else []
         )
-        | unique
-        | list
+        + (
+          ['callrec_transcriber.service']
+          if (
+            (_callrec_transcriber_enabled | bool)
+            and (interaction_processor_env_file.changed or (callrec_transcriber_quadlet.changed | default(false)))
+          )
+          else []
+        )
       }}
   changed_when: false
   tags:
@@ -59,7 +115,10 @@
 - name: INTERACTION_PROCESSOR Reload systemd after Quadlet changes
   ansible.builtin.systemd:
     daemon_reload: yes
-  when: interaction_processor_quadlets is changed
+  when: >-
+    (callrec_compressor_quadlet.changed | default(false))
+    or (callrec_transcriber_quadlet.changed | default(false))
+    or (callrec_transcriber_quadlet_removed.changed | default(false))
   tags:
     - install
     - upgrade
@@ -67,9 +126,11 @@
 
 - name: INTERACTION_PROCESSOR Check image cache
   command: podman image exists {{ item }}
-  loop:
-    - "{{ CALLREC_COMPRESSOR_IMG }}"
-    - "{{ CALLREC_TRANSCRIBER_IMG }}"
+  loop: >-
+    {{
+      [CALLREC_COMPRESSOR_IMG]
+      + ([CALLREC_TRANSCRIBER_IMG] if (_callrec_transcriber_enabled | bool) else [])
+    }}
   register: interaction_processor_image_cache
   changed_when: false
   failed_when: false
@@ -96,9 +157,11 @@
     name: "{{ item }}"
     state: started
     enabled: yes
-  loop:
-    - callrec_compressor.service
-    - callrec_transcriber.service
+  loop: >-
+    {{
+      ['callrec_compressor.service']
+      + (['callrec_transcriber.service'] if (_callrec_transcriber_enabled | bool) else [])
+    }}
   tags:
     - install
     - upgrade

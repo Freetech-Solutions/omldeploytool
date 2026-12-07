@@ -62,7 +62,9 @@ terraform apply -var-file=../../ansible/instances/<tenant>/terraform.tfvars -var
 De manana, el mismo comando sin ese `-var`. Despues:
 
 ```bash
-./sync_inventory.py <tenant>
+./sync_inventory.py tenants/prod/<tenant>
+# o directamente el archivo / directorio:
+./sync_inventory.py ../../ansible/instances/tenants/prod/<tenant>/inventory.yml
 ```
 
 `terraform output ansible_hosts` muestra la IP publica y la privada. `ansible_limit_when_compute_returns` lista los grupos de las instancias con `keep = false`. El cron tiene que correr en una maquina que no se destruya.

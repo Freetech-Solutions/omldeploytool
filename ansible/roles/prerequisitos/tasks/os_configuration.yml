@@ -100,7 +100,8 @@
     - upgrade
     - update
   when: >-
-    (callrec_transcriptions_engine | default('') == 'gcp')
+    ((callrec_transcriber_enabled | default(true) | bool)
+     and (callrec_transcriptions_engine | default('') == 'gcp'))
     or (
       (audiosocket_enabled | default(false) | bool)
       and (audiosocket_gcp_bearer_token | default('') | string | trim | length) == 0

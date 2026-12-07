@@ -345,7 +345,9 @@
         + (['google_maps_api_key (vacío -> mapa CRM deshabilitado)']
            if (google_maps_api_key | default('') | string) in ['', 'NULL'] else [])
         + (['callrec_transcriber_api_key (transcripciones STT no funcionarán)']
-           if (callrec_transcriber_api_key | default('') | string | length) == 0 else [])
+           if (callrec_transcriber_enabled | default(true) | bool)
+              and (callrec_transcriptions_engine | default('local') | string | trim | lower) not in ['', 'none', 'disabled', 'false', 'off']
+              and (callrec_transcriber_api_key | default('') | string | length) == 0 else [])
         + (['haproxy_prom_allowed_src (vacío -> /prom denegado en HAProxy edge)']
            if ('edge' in group_names)
               and ((haproxy_prom_allowed_src | default([])) | length == 0) else [])
