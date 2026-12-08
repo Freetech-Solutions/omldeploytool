@@ -5,7 +5,7 @@ NGINX_IMG: docker.io/freetechsolutions/nginx:20261201-272756af
 WS_IMG: docker.io/freetechsolutions/websockets:20261203-b03f15e9
 
 # --- OMniLeads images TEL
-ACD_IMG: docker.io/freetechsolutions/acd:20261207-361bac76
+ACD_IMG: docker.io/freetechsolutions/acd:20261208-69ab3336
 KAMAILIO_IMG: docker.io/freetechsolutions/kamailio:20261202-9665c4d3
 RTPENGINE_IMG: docker.io/freetechsolutions/rtpengine:20261124-abca31dc
 CALLREC_COMPRESSOR_IMG: docker.io/freetechsolutions/callrec_compressor:20260930-1ada2b56

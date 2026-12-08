@@ -263,7 +263,8 @@ Global secrets referenced from `tenants_global.yml` include:
 | `vault_ansible_user`                                                                             | SSH admin user (`ansible_user`) |
 | `vault_notification_email`                                                                       | Certbot / ACME renewal mailbox (not Django SMTP) |
 | `vault_email_password`                                                                           | Optional; Django system SMTP when `email_smtp_relay: true` |
-| `vault_postgres_password`                                                                        | Bundled PostgreSQL              |
+| `vault_postgres_pass` / `vault_postgres_user`                                                    | Bundled PostgreSQL. Password charset `[A-Za-z0-9._~-]` (the dialer puts it in a URI). |
+| `vault_redis_pass` / `vault_redis_user`                                                          | Redis ACL. Same charset. Empty password = no AUTH. Kamailio uses the `default` user. |
 | `vault_minio_http_admin_user` / `vault_minio_http_admin_pass`                                    | MinIO console                   |
 | `vault_bucket_name` / `vault_bucket_url` / `vault_bucket_access_key` / `vault_bucket_secret_key` | Object storage (defaults)       |
 | `vault_django_secret_key` / `vault_kamailio_webrtc_auth_eph_key`                                 | Django sessions & WebRTC auth   |
@@ -1509,7 +1510,7 @@ OMniLeads 3.X breaks compatibility with the 2.X inventory layout and runtime.
   - Centralize secrets in `group_vars/all/vault.yml` (Vault) and shared settings in `group_vars/all/tenants_global.yml`.
   - Drop deprecated variables (`infra_env`, `omnileads_img`, `asterisk_img`, `upgrade_from_oml_1`, `restore_file_timestamp`, `callrec_transcriptions`, `acd_pjsip_transport_*`, `acd_api_listen_ip`, `dialer_user`).
   - Re-set image references through `APP_IMG`, `ACD_IMG`, `NGINX_IMG`, etc. in `group_vars/all/images.yml` (or rely on the shipped defaults).
-2. Keep the same `postgres_username`, `postgres_password` and `postgres_database` you had on 2.X (`postgres_password` now comes from `vault_postgres_password` via `tenants_global.yml`).
+2. Keep the same `postgres_username`, `postgres_password` and `postgres_database` you had on 2.X (`postgres_password` now comes from `vault_postgres_pass` via `tenants_global.yml`). The password charset is `[A-Za-z0-9._~-]`.
 3. Make sure the variables match between the 2.X source and the new 3.X tenant before pointing the new instance at the backup files (`backup_filename` and `backup_filename_OMD` on the inventory host).
 
 There are two ways to do it:

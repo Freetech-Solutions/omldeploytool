@@ -105,6 +105,8 @@ uwsgi_evil_reload_on_rss: 3096
 postgres_port: 5432
 # postgres_user: nombre viejo; sigue valiendo si un inventario de tenant lo sobreescribe.
 postgres_username: "{{ vault_postgres_user | default('omnileads') }}"
+# vault_postgres_pass: solo [A-Za-z0-9._~-]. Sin espacio, @ : / # ! ? % + =
+# El dialer arma postgresql://usuario:clave@host sin codificar la clave.
 postgres_password: "{{ vault_postgres_pass }}"
 postgres_database: "{{ vault_omlapp_postgres_database | default('omnileads') }}"
 # --- *postgres* or *defaultdb* depend ...
@@ -161,7 +163,7 @@ bucket_region: us-east-1
 
 # Enable or disable the callrec_transcriber container inside callrec_processor.pod.
 # Set to false (or callrec_transcriptions_engine: none/disabled) to run only callrec_compressor.
-callrec_transcriber_enabled: true
+callrec_transcriber_enabled: false
 # openai, gemini, gcp (google cloud STT), local (faster-whisper), or none/disabled
 callrec_transcriptions_engine: local
 # for Gemini STT use the API key from the Google Cloud project
@@ -220,7 +222,8 @@ voicebot_password: "{{ vault_voicebot_password | default('', true) }}"
 #                                       REDIS                                                       #
 #####################################################################################################
 # Redis ACL (Redis 7). Empty password = no AUTH (open default user).
-# Password charset for conf/Kamailio URL: [A-Za-z0-9._~-] (no @ : / # ! or spaces).
+# vault_redis_pass: solo [A-Za-z0-9._~-]. Sin espacio, @ : / # ! ? % + =
+# Kamailio lo manda en AUTH y en una URL; ACL SETUSER lo toma como un argumento.
 # default user stays enabled with the same password (Kamailio db_redis = AUTH password only).
 # redis_username is for Python clients (REDIS_USERNAME / ACL user omnileads).
 redis_username: "{{ vault_redis_user | default('omnileads', true) }}"

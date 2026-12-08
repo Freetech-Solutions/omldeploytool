@@ -125,13 +125,13 @@ El conjunto mínimo de claves esperadas por los playbooks es:
 
 ```yaml
 ---
-# --- Postgres
-vault_postgres_password: "..."
-
-# --- Redis ACL (optional; empty / omit = no AUTH). Charset: [A-Za-z0-9._~-]
-# --- Enables default + omnileads with the same password (Kamailio needs default).
-# vault_redis_username: "omnileads"
-# vault_redis_password: "..."
+# Postgres y Redis: solo [A-Za-z0-9._~-]
+# Sin espacio, @ : / # ! ? % + =
+# Redis: Kamailio lo manda en AUTH y en una URL; el ACL lo toma como un argumento.
+# Postgres: el dialer arma postgresql://usuario:clave@host sin codificar la clave.
+vault_postgres_pass: "..."
+# vault_redis_user: "omnileads"   # opcional; default omnileads. Kamailio usa el usuario default.
+# vault_redis_pass: "..."         # vacío u omitido = Redis sin AUTH
 
 # --- Object Storage / S3 (MinIO o externo)
 vault_s3_http_admin_pass: "..."
@@ -382,7 +382,7 @@ ansible -i instances/<tenant>/inventory.yml all --list-hosts
 
 # 2) ¿Se desencripta correctamente el vault y se resuelven las variables?
 ansible -i instances/<tenant>/inventory.yml all \
-  -m debug -a 'var=vault_postgres_password' \
+  -m debug -a 'var=vault_postgres_pass' \
   --vault-password-file "$ANSIBLE_VAULT_PASSWORD_FILE"
 
 # 3) ¿Hay conectividad SSH a los nodos?

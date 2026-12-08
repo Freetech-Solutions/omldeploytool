@@ -1,20 +1,59 @@
 ---
-backup_bucket_region: "{{ vault_digital_ocean_bucket_region }}"
-bucket_url: "{{ vault_digital_ocean_bucket_url }}"
-bucket_name: "{{ vault_tenant_example_1_bucket_name }}"
-bucket_access_key: "{{ vault_digital_ocean_bucket_access_key }}"
-bucket_secret_key: "{{ vault_digital_ocean_bucket_secret_key }}"
-bucket_region: "{{ vault_digital_ocean_bucket_region }}"
-certs: custom
-fqdn: "{{ vault_tenant_example_1_fqdn }}"
-itsp_nodes: "{{ vault_tenant_example_1_itsp_nodes }}"
-kamailio_webrtc_iface: "{{ vault_digital_ocean_lan_nic }}"
-ssl_cert_file_name: "{{ vault_ssl_oml_cert_file_name }}"
-ssl_key_file_name: "{{ vault_ssl_oml_key_file_name }}"
-swap_space: 4G
-tenant_id: tenant_example_1
+tenant_id: your_tenant_id
 TZ: America/Argentina/Cordoba
+
+fqdn: "{{ vault_your_tenant_fqdn }}"
+itsp_nodes: "{{ vault_your_tenant_itsp_nodes }}"
+kamailio_webrtc_iface: "{{ vault_your_tenant_lan_nic }}"
+
+backup_bucket_region: "{{ vault_digital_ocean_bucket_region }}"
+bucket_url: "{{ vault_your_tenant_bucket_url }}"
+bucket_name: "{{ vault_your_tenant_bucket_name }}"
+bucket_access_key: "{{ vault_your_tenant_bucket_access_key }}"
+bucket_secret_key: "{{ vault_your_tenant_bucket_secret_key }}"
+bucket_region: "{{ vault_your_tenant_bucket_region }}"
+
+certs: custom
+ssl_cert_file_name: "{{ vault_ssl_your_tenant_cert_file_name }}"
+ssl_key_file_name: "{{ vault_ssl_your_tenant_key_file_name }}"
+
 wazuh: false
+
+# Backend credentials
+postgres_password: "{{ vault_your_tenant_postgres_pass }}"
+redis_password: "{{ vault_your_tenant_redis_pass }}"
+
+# Tunings
+swap_space: 4G
+
+# ------ Postgres
+postgres_shm: 1g
+postgres_max_wal_size: 2GB
+postgres_max_connections: 200
+postgres_shared_buffers: 2GB
+postgres_idle_in_transaction_session_timeout: 300000
+postgres_statement_timeout: 120000
+postgres_effective_cache_size: 2GB
+
+# ------ Redis / uWSGI / Gearman / ACD
+scale_redis: false
+# redis_maxmemory: 3gb
+# redis_maxmemory_policy: noeviction
+# redis_tcp_backlog: 2048
+# redis_maxclients: 5000
+# redis_lazyfree_lazy_eviction: true
+# redis_lazyfree_lazy_expire: true
+
+scale_uwsgi: false
+uwsgi_processes: 4
+uwsgi_threads: 2
+uwsgi_listen_queue_size: 100
+uwsgi_worker_reload_mercy: 60
+uwsgi_evil_reload_on_rss: 10240
+gearman_threads: 4
+gearman_backlog: 1024
+gearman_job_retries: 3
+# asterisk_mem_limit: 2500M
 
 # ------ Dialer
 dialer_caps: 1
@@ -48,32 +87,3 @@ dialer_guardrail_phase_calls_delta_max: 20
 dialer_global_caps: 0
 dialer_require_endpoints: false
 dialer_attempt_id_enabled: true
-
-# ------ Postgres
-postgres_password: "{{ vault_postgres_password }}"
-postgres_shm: 1g
-postgres_max_wal_size: 2GB
-postgres_max_connections: 200
-postgres_shared_buffers: 2GB
-postgres_idle_in_transaction_session_timeout: 300000
-postgres_statement_timeout: 120000
-postgres_effective_cache_size: 2GB
-
-# ------ Redis / uWSGI / Gearman / ACD
-scale_redis: false
-# redis_maxmemory: 3gb
-# redis_maxmemory_policy: noeviction
-# redis_tcp_backlog: 2048
-# redis_maxclients: 5000
-# redis_lazyfree_lazy_eviction: true
-# redis_lazyfree_lazy_expire: true
-scale_uwsgi: false
-uwsgi_processes: 4
-uwsgi_threads: 2
-uwsgi_listen_queue_size: 100
-uwsgi_worker_reload_mercy: 60
-uwsgi_evil_reload_on_rss: 10240
-gearman_threads: 4
-gearman_backlog: 1024
-gearman_job_retries: 3
-# asterisk_mem_limit: 2500M
