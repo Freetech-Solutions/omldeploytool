@@ -83,3 +83,53 @@
     - install
     - upgrade
     - update
+
+# POSTGRES_PASSWORD solo se aplica con el datadir vacío. En un upgrade el rol
+# conserva la clave anterior; sin este ALTER, Django migra con la clave nueva
+# del vault y Postgres la rechaza. El socket local del contenedor no pide clave.
+- name: POSTGRESQL Wait until local server accepts connections
+  ansible.builtin.command:
+    argv:
+      - podman
+      - exec
+      - postgresql-server
+      - pg_isready
+      - -U
+      - "{{ postgres_username }}"
+      - -d
+      - "{{ postgres_maintenance_db }}"
+  register: postgres_ready
+  retries: 60
+  delay: 2
+  until: postgres_ready.rc == 0
+  changed_when: false
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: POSTGRESQL Align role password with inventory
+  ansible.builtin.command:
+    argv:
+      - podman
+      - exec
+      - postgresql-server
+      - psql
+      - -U
+      - "{{ postgres_username }}"
+      - -d
+      - "{{ postgres_maintenance_db }}"
+      - -v
+      - ON_ERROR_STOP=1
+      - -c
+      - "{{ postgres_align_password_sql }}"
+  vars:
+    postgres_align_password_sql: >-
+      {{ "ALTER ROLE " ~ ('"' ~ (postgres_username | replace('"', '""')) ~ '"')
+         ~ " PASSWORD " ~ ("'" ~ (postgres_password | replace("'", "''")) ~ "'") }}
+  no_log: true
+  changed_when: false
+  tags:
+    - install
+    - upgrade
+    - update
