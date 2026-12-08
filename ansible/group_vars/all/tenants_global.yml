@@ -103,9 +103,10 @@ uwsgi_evil_reload_on_rss: 3096
 #                                       POSTGRESQL                                                  #
 #####################################################################################################
 postgres_port: 5432
-postgres_user: omnileads
+# postgres_user: nombre viejo; sigue valiendo si un inventario de tenant lo sobreescribe.
+postgres_username: "{{ vault_postgres_user | default('omnileads') }}"
 postgres_password: "{{ vault_postgres_password }}"
-postgres_database: omnileads
+postgres_database: "{{ vault_omlapp_postgres_database | default('omnileads') }}"
 # --- *postgres* or *defaultdb* depend ...
 postgres_maintenance_db: postgres
 postgres_ssl: false

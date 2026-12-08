@@ -35,7 +35,7 @@
       - certs is defined and (certs | string | length) > 0
       - ansible_user is defined and (ansible_user | string | length) > 0
       # PostgreSQL (cliente, siempre necesario aunque postgres sea externo)
-      - postgres_user is defined and (postgres_user | string | length) > 0
+      - postgres_username is defined and (postgres_username | string | length) > 0
       - postgres_password is defined and (postgres_password | string | length) > 0
       - postgres_port is defined
       - postgres_database is defined and (postgres_database | string | length) > 0

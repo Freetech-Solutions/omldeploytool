@@ -88,7 +88,7 @@
     login_db: omnidialer
     login_host: "{{ postgres_host | trim }}"
     login_port: "{{ postgres_port }}"
-    login_user: "{{ postgres_user }}"
+    login_user: "{{ postgres_username }}"
     login_password: "{{ postgres_password }}"
     schema: public
     table: contact_in_campaign

@@ -372,7 +372,7 @@ Variables typically set **in the inventory** (section 1):
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `tenant_id`, `ansible_host`, `omni_ip_lan`                            | Always for identity and SSH; `omni_ip_lan` is optional (defaults to `ansible_host`) when SSH and LAN share the same IPv4.                         |
 | `fqdn`, `bucket_url`, `itsp_nodes`, `kamailio_webrtc_iface`, `certs`  | When this tenant differs from `[tenants_global.yml](group_vars/all/tenants_global.yml)`; otherwise inherit the global default.                   |
-| `upgrade_from_2X`, `postgres_user`, `postgres_password`, `bucket_url` | Upgrading an existing 2.x AIO install (see `[inventory_example_2.yml](inventory_example_2.yml)`); overrides the global `upgrade_from_2X: false`. |
+| `upgrade_from_2X`, `postgres_username`, `postgres_password`, `bucket_url` | Upgrading an existing 2.x AIO install (see `[inventory_example_2.yml](inventory_example_2.yml)`); overrides the global `upgrade_from_2X: false`. |
 | `postgres_host`, `rtpengine_host`, `kamailio_pstn_host`               | Pointing at services **outside** the OMniLeads stack (skips the bundled component).                                                              |
 | `backup_filename` / `backup_filename_OMD`                             | Restore workflow (see [Restore](#restore)).                                                                                                      |
 
@@ -1509,7 +1509,7 @@ OMniLeads 3.X breaks compatibility with the 2.X inventory layout and runtime.
   - Centralize secrets in `group_vars/all/vault.yml` (Vault) and shared settings in `group_vars/all/tenants_global.yml`.
   - Drop deprecated variables (`infra_env`, `omnileads_img`, `asterisk_img`, `upgrade_from_oml_1`, `restore_file_timestamp`, `callrec_transcriptions`, `acd_pjsip_transport_*`, `acd_api_listen_ip`, `dialer_user`).
   - Re-set image references through `APP_IMG`, `ACD_IMG`, `NGINX_IMG`, etc. in `group_vars/all/images.yml` (or rely on the shipped defaults).
-2. Keep the same `postgres_user`, `postgres_password` and `postgres_database` you had on 2.X (`postgres_password` now comes from `vault_postgres_password` via `tenants_global.yml`).
+2. Keep the same `postgres_username`, `postgres_password` and `postgres_database` you had on 2.X (`postgres_password` now comes from `vault_postgres_password` via `tenants_global.yml`).
 3. Make sure the variables match between the 2.X source and the new 3.X tenant before pointing the new instance at the backup files (`backup_filename` and `backup_filename_OMD` on the inventory host).
 
 There are two ways to do it:

@@ -104,7 +104,7 @@
           - -p
           - "{{ postgres_port | string }}"
           - -U
-          - "{{ postgres_user }}"
+          - "{{ postgres_username }}"
       register: oml_restore_pg_isready
       changed_when: false
       failed_when: false
@@ -218,7 +218,7 @@
         name: "{{ item.name }}"
         login_host: "{{ oml_restore_postgres_host }}"
         login_password: "{{ postgres_password }}"
-        login_user: "{{ postgres_user }}"
+        login_user: "{{ postgres_username }}"
         login_port: "{{ postgres_port }}"
         maintenance_db: "{{ postgres_maintenance_db }}"
         state: absent
@@ -238,7 +238,7 @@
         name: "{{ item.name }}"
         login_host: "{{ oml_restore_postgres_host }}"
         login_password: "{{ postgres_password }}"
-        login_user: "{{ postgres_user }}"
+        login_user: "{{ postgres_username }}"
         login_port: "{{ postgres_port }}"
         maintenance_db: "{{ postgres_maintenance_db }}"
         state: present
