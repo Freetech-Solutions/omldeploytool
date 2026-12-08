@@ -4,6 +4,7 @@ Description=OmniLeads QA Pod
 
 [Pod]
 Network={{ oml_network }}
+PodmanArgs=--exit-policy=continue
 
 PublishPort={{ omni_ip_lan }}:4569:4569/udp
 PublishPort={{ omni_ip_lan }}:8808:8808

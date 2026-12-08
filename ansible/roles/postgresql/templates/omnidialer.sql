@@ -12,20 +12,20 @@
 -- crea el rol si no existe
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ postgres_user }}') THEN
-    EXECUTE format('CREATE ROLE %I WITH LOGIN', '{{ postgres_user }}');
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ postgres_username }}') THEN
+    EXECUTE format('CREATE ROLE %I WITH LOGIN', '{{ postgres_username }}');
   END IF;
 END$$;
 
 -- crea la DB sólo si no existe
-SELECT 'CREATE DATABASE omnidialer WITH OWNER {{ postgres_user }} TEMPLATE template1 ENCODING ''UTF8'';'
+SELECT 'CREATE DATABASE omnidialer WITH OWNER {{ postgres_username }} TEMPLATE template1 ENCODING ''UTF8'';'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'omnidialer') \gexec
 
 \connect omnidialer
 
 -- (opcional) endurecer/grant schema public
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT ALL ON SCHEMA public TO {{ postgres_user }};
+GRANT ALL ON SCHEMA public TO {{ postgres_username }};
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -44,7 +44,7 @@ SET default_table_access_method = heap;
 
 
 --
--- Name: jobs; Type: TABLE; Schema: public; Owner: {{ postgres_user }}
+-- Name: jobs; Type: TABLE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE TABLE public.jobs (
@@ -62,10 +62,10 @@ CREATE INDEX idx_jobs_datime ON public.jobs(datime);
 CREATE INDEX idx_jobs_status ON public.jobs(status);
 CREATE INDEX idx_jobs_name_status ON public.jobs(job_name, status);
 
-ALTER TABLE public.jobs OWNER TO {{ postgres_user }};
+ALTER TABLE public.jobs OWNER TO {{ postgres_username }};
 
 --
--- Name: system.control; Type: TABLE; Schema: public; Owner: {{ postgres_user }}
+-- Name: system.control; Type: TABLE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE TABLE public.system_control (
@@ -74,12 +74,12 @@ CREATE TABLE public.system_control (
     updated_at TIMESTAMP DEFAULT now()
 );
 
-ALTER TABLE public.system_control OWNER TO {{ postgres_user }};
+ALTER TABLE public.system_control OWNER TO {{ postgres_username }};
 
 INSERT INTO public.system_control (id, is_active) VALUES (true, true);
 
 --
--- Name: campaign; Type: TABLE; Schema: public; Owner: {{ postgres_user }}
+-- Name: campaign; Type: TABLE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE TABLE public.campaign (
@@ -112,10 +112,10 @@ CREATE TABLE public.campaign (
     prefix character varying(128)
 );
 
-ALTER TABLE public.campaign OWNER TO {{ postgres_user }};
+ALTER TABLE public.campaign OWNER TO {{ postgres_username }};
 
 --
--- Name: campaign_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_user }}
+-- Name: campaign_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE SEQUENCE public.campaign_id_seq
@@ -126,16 +126,16 @@ CREATE SEQUENCE public.campaign_id_seq
     NO MAXVALUE
     CACHE 1;
 
-ALTER TABLE public.campaign_id_seq OWNER TO {{ postgres_user }};
+ALTER TABLE public.campaign_id_seq OWNER TO {{ postgres_username }};
 
 --
--- Name: campaign_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_user }}
+-- Name: campaign_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER SEQUENCE public.campaign_id_seq OWNED BY public.campaign.id;
 
 --
--- Name: contact; Type: TABLE; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact; Type: TABLE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE TABLE public.contact (
@@ -145,10 +145,10 @@ CREATE TABLE public.contact (
     is_original boolean NOT NULL
 );
 
-ALTER TABLE public.contact OWNER TO {{ postgres_user }};
+ALTER TABLE public.contact OWNER TO {{ postgres_username }};
 
 --
--- Name: contact_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE SEQUENCE public.contact_id_seq
@@ -159,16 +159,16 @@ CREATE SEQUENCE public.contact_id_seq
     NO MAXVALUE
     CACHE 1;
 
-ALTER TABLE public.contact_id_seq OWNER TO {{ postgres_user }};
+ALTER TABLE public.contact_id_seq OWNER TO {{ postgres_username }};
 
 --
--- Name: contact_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER SEQUENCE public.contact_id_seq OWNED BY public.contact.id;
 
 --
--- Name: contact_in_campaign; Type: TABLE; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact_in_campaign; Type: TABLE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE TABLE public.contact_in_campaign (
@@ -185,10 +185,10 @@ CREATE TABLE public.contact_in_campaign (
     phone_number_index integer
 );
 
-ALTER TABLE public.contact_in_campaign OWNER TO {{ postgres_user }};
+ALTER TABLE public.contact_in_campaign OWNER TO {{ postgres_username }};
 
 --
--- Name: contact_in_campaign_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact_in_campaign_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE SEQUENCE public.contact_in_campaign_id_seq
@@ -199,32 +199,32 @@ CREATE SEQUENCE public.contact_in_campaign_id_seq
     NO MAXVALUE
     CACHE 1;
 
-ALTER TABLE public.contact_in_campaign_id_seq OWNER TO {{ postgres_user }};
+ALTER TABLE public.contact_in_campaign_id_seq OWNER TO {{ postgres_username }};
 
 --
--- Name: contact_in_campaign_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact_in_campaign_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER SEQUENCE public.contact_in_campaign_id_seq
     OWNED BY public.contact_in_campaign.id;
 
 ALTER SEQUENCE public.contact_in_campaign_id_seq
-    OWNER TO {{ postgres_user }};
+    OWNER TO {{ postgres_username }};
 
 --
--- Name: COLUMN contact_in_campaign.id_campaign; Type: COMMENT; Schema: public; Owner: {{ postgres_user }}
+-- Name: COLUMN contact_in_campaign.id_campaign; Type: COMMENT; Schema: public; Owner: {{ postgres_username }}
 --
 
 COMMENT ON COLUMN public.contact_in_campaign.id_campaign IS 'foreign key to campaign table';
 
 --
--- Name: COLUMN contact_in_campaign.id_contact; Type: COMMENT; Schema: public; Owner: {{ postgres_user }}
+-- Name: COLUMN contact_in_campaign.id_contact; Type: COMMENT; Schema: public; Owner: {{ postgres_username }}
 --
 
 COMMENT ON COLUMN public.contact_in_campaign.id_contact IS 'link to contact table';
 
 --
--- Name: incidence_rules; Type: TABLE; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules; Type: TABLE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE TABLE public.incidence_rules (
@@ -239,10 +239,10 @@ CREATE TABLE public.incidence_rules (
     CONSTRAINT incidence_rules_status_check CHECK ((status >= 0))
 );
 
-ALTER TABLE public.incidence_rules OWNER TO {{ postgres_user }};
+ALTER TABLE public.incidence_rules OWNER TO {{ postgres_username }};
 
 --
--- Name: incidence_rules_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE SEQUENCE public.incidence_rules_id_seq
@@ -253,107 +253,110 @@ CREATE SEQUENCE public.incidence_rules_id_seq
     NO MAXVALUE
     CACHE 1;
 
-ALTER TABLE public.incidence_rules_id_seq OWNER TO {{ postgres_user }};
+ALTER TABLE public.incidence_rules_id_seq OWNER TO {{ postgres_username }};
 
 --
--- Name: incidence_rules_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER SEQUENCE public.incidence_rules_id_seq OWNED BY public.incidence_rules.id;
 
 --
--- Name: campaign id; Type: DEFAULT; Schema: public; Owner: {{ postgres_user }}
+-- Name: campaign id; Type: DEFAULT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.campaign ALTER COLUMN id SET DEFAULT nextval('public.campaign_id_seq'::regclass);
 
 --
--- Name: contact id; Type: DEFAULT; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact id; Type: DEFAULT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.contact ALTER COLUMN id SET DEFAULT nextval('public.contact_id_seq'::regclass);
 
 --
--- Name: incidence_rules id; Type: DEFAULT; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules id; Type: DEFAULT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.incidence_rules ALTER COLUMN id SET DEFAULT nextval('public.incidence_rules_id_seq'::regclass);
 
 --
--- Name: contact_in_campaign id; Type: DEFAULT; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact_in_campaign id; Type: DEFAULT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.contact_in_campaign ALTER COLUMN id SET DEFAULT nextval('public.contact_in_campaign_id_seq'::regclass);
 
 --
--- Name: campaign campaign_pkey; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_user }}
+-- Name: campaign campaign_pkey; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.campaign
     ADD CONSTRAINT campaign_pkey PRIMARY KEY (id);
 
 --
--- Name: contact contact_pkey; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact contact_pkey; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.contact
     ADD CONSTRAINT contact_pkey PRIMARY KEY (id);
 
 --
--- Name: incidence_rules incidence_rules_pkey; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules incidence_rules_pkey; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.incidence_rules
     ADD CONSTRAINT incidence_rules_pkey PRIMARY KEY (id);
 
 --
--- Name: contact_in_campaign primary_key_contact_in_campaign; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact_in_campaign primary_key_contact_in_campaign; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.contact_in_campaign
     ADD CONSTRAINT primary_key_contact_in_campaign PRIMARY KEY (id);
 
 --
--- Name: fki_foreign_key_contact; Type: INDEX; Schema: public; Owner: {{ postgres_user }}
+-- Name: fki_foreign_key_contact; Type: INDEX; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE INDEX fki_foreign_key_contact ON public.contact_in_campaign USING btree (id_contact);
 
 --
--- Name: fki_foreign_key_campaign; Type: INDEX; Schema: public; Owner: {{ postgres_user }}
+-- Name: fki_foreign_key_campaign; Type: INDEX; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE INDEX fki_foreign_key_campaign ON public.contact_in_campaign USING btree (id_campaign);
+CREATE INDEX idx_contact_in_campaign_camp_status ON public.contact_in_campaign USING btree (id_campaign, status);
+CREATE INDEX idx_contact_in_campaign_camp_final_status ON public.contact_in_campaign USING btree (id_campaign, final_status);
+CREATE INDEX idx_cic_camp_sched_aborted ON public.contact_in_campaign USING btree (id_campaign) WHERE schedule_aborted = true;
 
 --
--- Name: incidence_rules_campaign_id_707899e9; Type: INDEX; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_campaign_id_707899e9; Type: INDEX; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE INDEX incidence_rules_campaign_id_707899e9 ON public.incidence_rules USING btree (campaign_id);
 
 --
--- Name: contact_in_campaign foreign_key_campaign; Type: FK CONSTRAINT; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact_in_campaign foreign_key_campaign; Type: FK CONSTRAINT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.contact_in_campaign
     ADD CONSTRAINT foreign_key_campaign FOREIGN KEY (id_campaign) REFERENCES public.campaign(id) ON DELETE CASCADE NOT VALID;
 
 --
--- Name: contact_in_campaign foreign_key_contact; Type: FK CONSTRAINT; Schema: public; Owner: {{ postgres_user }}
+-- Name: contact_in_campaign foreign_key_contact; Type: FK CONSTRAINT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.contact_in_campaign
     ADD CONSTRAINT foreign_key_contact FOREIGN KEY (id_contact) REFERENCES public.contact(id) ON DELETE CASCADE NOT VALID;
 
 --
--- Name: incidence_rules re_campaign_id_707899e9_fk_ominicont; Type: FK CONSTRAINT; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules re_campaign_id_707899e9_fk_ominicont; Type: FK CONSTRAINT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.incidence_rules
     ADD CONSTRAINT re_campaign_id_707899e9_fk_ominicont FOREIGN KEY (campaign_id) REFERENCES public.campaign(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED ;
 
 --
--- Name: incidence_rules_disposition; Type: TABLE; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_disposition; Type: TABLE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE TABLE public.incidence_rules_disposition (
@@ -366,10 +369,10 @@ CREATE TABLE public.incidence_rules_disposition (
     CONSTRAINT incidence_rules_in_mode_check CHECK ((in_mode >= 0))
 );
 
-ALTER TABLE public.incidence_rules_disposition OWNER TO {{ postgres_user }};
+ALTER TABLE public.incidence_rules_disposition OWNER TO {{ postgres_username }};
 
 --
--- Name: incidence_rules_disposition_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_disposition_id_seq; Type: SEQUENCE; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE SEQUENCE public.incidence_rules_disposition_id_seq
@@ -380,35 +383,35 @@ CREATE SEQUENCE public.incidence_rules_disposition_id_seq
     NO MAXVALUE
     CACHE 1;
 
-ALTER TABLE public.incidence_rules_disposition_id_seq OWNER TO {{ postgres_user }};
+ALTER TABLE public.incidence_rules_disposition_id_seq OWNER TO {{ postgres_username }};
 
 --
--- Name: incidence_rules_disposition_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_disposition_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER SEQUENCE public.incidence_rules_disposition_id_seq OWNED BY public.incidence_rules_disposition.id;
 
 --
--- Name: incidence_rules_disposition id; Type: DEFAULT; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_disposition id; Type: DEFAULT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.incidence_rules_disposition ALTER COLUMN id SET DEFAULT nextval('public.incidence_rules_disposition_id_seq'::regclass);
 
 --
--- Name: incidence_rules_disposition incidence_rules_disposition_pkey; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_disposition incidence_rules_disposition_pkey; Type: CONSTRAINT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.incidence_rules_disposition
     ADD CONSTRAINT incidence_rules_disposition_pkey PRIMARY KEY (id);
 
 --
--- Name: incidence_rules_disposition_campaign_disposition_id_707899e9; Type: INDEX; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_disposition_campaign_disposition_id_707899e9; Type: INDEX; Schema: public; Owner: {{ postgres_username }}
 --
 
 CREATE INDEX incidence_rules_campaign_disposition_id_707899e9 ON public.incidence_rules_disposition USING btree (campaign_id);
 
 --
--- Name: incidence_rules_disposition re_campaign_id_707899ea_fk_ominicont; Type: FK CONSTRAINT; Schema: public; Owner: {{ postgres_user }}
+-- Name: incidence_rules_disposition re_campaign_id_707899ea_fk_ominicont; Type: FK CONSTRAINT; Schema: public; Owner: {{ postgres_username }}
 --
 
 ALTER TABLE ONLY public.incidence_rules_disposition

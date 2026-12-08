@@ -24,7 +24,8 @@ enabled = true
 filter = kamailio-pike
 backend = systemd
 journalmatch = _SYSTEMD_UNIT=kamailio_pstn.service
-banaction = nftables-allports
+action = nftables-allports[name=kamailio-pstn, protocol="udp", blocktype=drop]
+         nftables-allports[name=kamailio-pstn-tcp, protocol="tcp", blocktype=drop]
 protocol = all
 {% endif %}
 

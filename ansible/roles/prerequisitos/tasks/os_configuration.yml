@@ -100,8 +100,14 @@
     - upgrade
     - update
   when: >-
-    (callrec_transcriptions_engine | default('') == 'gcp')
-    or (audiosocket_enabled | default(false) | bool)
+    ((callrec_transcriber_enabled | default(true) | bool)
+     and (callrec_transcriptions_engine | default('') == 'gcp'))
+    or (
+      (audiosocket_enabled | default(false) | bool)
+      and (audiosocket_gcp_bearer_token | default('') | string | trim | length) == 0
+      and (audiosocket_gcp_bearer_token_file | default('') | string | trim | length) == 0
+      and (audiosocket_gcp_credentials_json | default('') | string | trim | length) == 0
+    )
 
 - name: OS_CONF Ensure TLS certs directory exists
   ansible.builtin.file:
@@ -113,6 +119,7 @@
   tags:
     - install
     - upgrade
+    - update
 
 - name: OS_CONF Copy selfsigned SSL certs
   ansible.builtin.copy:
@@ -121,9 +128,11 @@
     owner: "{{ usuario }}"
     group: "{{ usuario }}"
     mode: '0644'
+  register: prerequisitos_ssl_cert_selfsigned
   tags:
     - install
     - upgrade
+    - update
   when: certs == "selfsigned"
 
 - name: OS_CONF Copy selfsigned SSL keys
@@ -133,9 +142,11 @@
     owner: "{{ usuario }}"
     group: "{{ usuario }}"
     mode: '0600'
+  register: prerequisitos_ssl_key_selfsigned
   tags:
     - install
     - upgrade
+    - update
   when: certs == "selfsigned"
 
 - name: OS_CONF Copy custom SSL certs
@@ -145,9 +156,11 @@
     owner: "{{ usuario }}"
     group: "{{ usuario }}"
     mode: '0644'
+  register: prerequisitos_ssl_cert_custom
   tags:
     - install
     - upgrade
+    - update
   when: certs == "custom"
 
 - name: OS_CONF Copy custom SSL keys
@@ -157,9 +170,11 @@
     owner: "{{ usuario }}"
     group: "{{ usuario }}"
     mode: '0600'
+  register: prerequisitos_ssl_key_custom
   tags:
     - install
     - upgrade
+    - update
   when: certs == "custom"
 
 - name: OS_CONF CERTBOT Create directories for Certbot
@@ -199,6 +214,7 @@
     group: "{{ usuario }}"
     mode: '0644'
     remote_src: true
+  register: prerequisitos_ssl_cert_certbot
   tags:
     - install
   when: certs == "certbot"
@@ -212,9 +228,29 @@
     group: "{{ usuario }}"
     mode: '0600'
     remote_src: true
+  register: prerequisitos_ssl_key_certbot
   tags:
     - install
   when: certs == "certbot"
+
+- name: OS_CONF Track TLS cert/key changes for downstream service restarts
+  ansible.builtin.set_fact:
+    prerequisitos_ssl_cert_changed: >-
+      {{
+        (prerequisitos_ssl_cert_selfsigned.changed | default(false))
+        or (prerequisitos_ssl_cert_custom.changed | default(false))
+        or (prerequisitos_ssl_cert_certbot.changed | default(false))
+      }}
+    prerequisitos_ssl_key_changed: >-
+      {{
+        (prerequisitos_ssl_key_selfsigned.changed | default(false))
+        or (prerequisitos_ssl_key_custom.changed | default(false))
+        or (prerequisitos_ssl_key_certbot.changed | default(false))
+      }}
+  tags:
+    - install
+    - upgrade
+    - update
 
 - name: OS_CONF Copy oml_manage script
   ansible.builtin.copy:

@@ -31,6 +31,7 @@
 - [Upgrades](#upgrades)
 - [Rollback](#rollback)
 - [Observability](#observability)
+- [Email](#email)
 - [Scalability](#scalability)
 - [Cluster deployments (AIT, AIO+Edge, fully split)](#ait-deploy)
 - [Upgrade from OMniLeads 2.X](#upgrade_from_oml2)
@@ -180,7 +181,7 @@ Typical parameters:
 
 - `--action=<action>` (default `install`). Supported actions are listed below.
 - `--tenant=<tenant-folder>` to use `instances/<tenant>/inventory.yml`.
-- `--inventory=/abs/path/to/inventory.yml` to point at an inventory outside `instances/`. If you omit `--tenant`, `tenant_folder` (used to locate certs/keys under `instances/<tenant>/`) is derived from the inventory path: `instances/<tenant>/inventory.yml` → `<tenant>`, or the filename without extension for other paths (e.g. `/srv/inventories/prod.yml` → `prod`). Pass `--tenant=` to override.
+- `--inventory=/abs/path/to/inventory.yml` to point at an inventory. If you omit `--tenant`, `tenant_folder` (vars.yml, certs, keys, `google_credentials.json` under `instances/<tenant_folder>/`) is the path of that `inventory.yml` relative to `instances/`, including nested folders (`instances/tenants/staging/TerraDO/inventory.yml` → `tenants/staging/TerraDO`). Any other filename uses the name without extension (`/srv/inventories/prod.yml` → `prod`). Pass `--tenant=` to override.
 - `--ask-vault-pass` to prompt for the Vault password interactively (otherwise `deploy.sh` uses `ANSIBLE_VAULT_PASSWORD_FILE` or `vault_password_file` from `ansible.cfg`; see [ANSIBLE_BOOTSTRAP.md](ANSIBLE_BOOTSTRAP.md)).
 
 
@@ -260,11 +261,14 @@ Global secrets referenced from `tenants_global.yml` include:
 | Vault key                                                                                        | Used for                        |
 | ------------------------------------------------------------------------------------------------ | ------------------------------- |
 | `vault_ansible_user`                                                                             | SSH admin user (`ansible_user`) |
-| `vault_notification_email`                                                                       | Certbot / notification mailbox  |
-| `vault_postgres_password`                                                                        | Bundled PostgreSQL              |
+| `vault_notification_email`                                                                       | Certbot / ACME renewal mailbox (not Django SMTP) |
+| `vault_email_password`                                                                           | Optional; Django system SMTP when `email_smtp_relay: true` |
+| `vault_postgres_pass` / `vault_postgres_user`                                                    | Bundled PostgreSQL. Password charset `[A-Za-z0-9._~-]` (the dialer puts it in a URI). |
+| `vault_redis_pass` / `vault_redis_user`                                                          | Redis ACL. Same charset. Empty password = no AUTH. Kamailio uses the `default` user. |
 | `vault_minio_http_admin_user` / `vault_minio_http_admin_pass`                                    | MinIO console                   |
 | `vault_bucket_name` / `vault_bucket_url` / `vault_bucket_access_key` / `vault_bucket_secret_key` | Object storage (defaults)       |
 | `vault_django_secret_key` / `vault_kamailio_webrtc_auth_eph_key`                                 | Django sessions & WebRTC auth   |
+| `vault_oml_internal_secret`                                                                      | Internal components (`OML_INTERNAL_SECRET`, header `X-OML-INTERNAL-SECRET`) |
 | `vault_acd_api_user` / `vault_acd_api_password`                                                  | Asterisk AMI                    |
 | `vault_dialer_password`                                                                          | Dialer API                      |
 | `vault_google_api_key` / `vault_google_cloud_projectid`                                          | Maps / GCP integrations         |
@@ -369,7 +373,7 @@ Variables typically set **in the inventory** (section 1):
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `tenant_id`, `ansible_host`, `omni_ip_lan`                            | Always for identity and SSH; `omni_ip_lan` is optional (defaults to `ansible_host`) when SSH and LAN share the same IPv4.                         |
 | `fqdn`, `bucket_url`, `itsp_nodes`, `kamailio_webrtc_iface`, `certs`  | When this tenant differs from `[tenants_global.yml](group_vars/all/tenants_global.yml)`; otherwise inherit the global default.                   |
-| `upgrade_from_2X`, `postgres_user`, `postgres_password`, `bucket_url` | Upgrading an existing 2.x AIO install (see `[inventory_example_2.yml](inventory_example_2.yml)`); overrides the global `upgrade_from_2X: false`. |
+| `upgrade_from_2X`, `postgres_username`, `postgres_password`, `bucket_url` | Upgrading an existing 2.x AIO install (see `[inventory_example_2.yml](inventory_example_2.yml)`); overrides the global `upgrade_from_2X: false`. |
 | `postgres_host`, `rtpengine_host`, `kamailio_pstn_host`               | Pointing at services **outside** the OMniLeads stack (skips the bundled component).                                                              |
 | `backup_filename` / `backup_filename_OMD`                             | Restore workflow (see [Restore](#restore)).                                                                                                      |
 
@@ -654,6 +658,42 @@ The `dialer` role installs:
 - Template-based workers (`dialer_process_campaign@`, `dialer_process_contact@`, `dialer_process_event@`) instantiated by replica count.
 
 
+# Email
+
+Three separate mail concerns — do not mix them:
+
+| Layer | What it is | Where it is configured |
+|-------|------------|------------------------|
+| **Certbot mailbox** | ACME renewal notices only | `notification_email` → `vault_notification_email` |
+| **System SMTP (Django)** | App mail (e.g. password reset) via `EMAIL_*` in `/etc/default/django.env` | `email_smtp_relay` + `email_*` in [`tenants_global.yml`](group_vars/all/tenants_global.yml) or tenant `vars.yml` |
+| **Email Pro channel** | IMAP inbound + SMTP outbound per mailbox / campaign | UI (Connections → Email) + `email_fetch.service` on `omlapp_workers` |
+
+### System SMTP
+
+Default is off (`email_smtp_relay: false` → Django `dummy` backend). To enable:
+
+```yaml
+email_smtp_relay: true
+email_default_from: "noreply@example.com"
+email_host: smtp.example.com
+email_user: "noreply@example.com"
+email_password: "{{ vault_email_password }}"
+email_port: 587
+email_use_tls: "True"
+email_use_ssl: "False"
+```
+
+Then redeploy app env and restart consumers of `django.env`:
+
+```bash
+./deploy.sh --action=omlapp --tenant=<tenant>
+./deploy.sh --action=omlapp-workers --tenant=<tenant>
+```
+
+### Email channel (Pro)
+
+`email_fetch` is installed with `omlapp_workers`. Register mailboxes and bind campaigns in the UI: [Email Setup Pro](https://docs.omnileads.net/english/email-setup-pro).
+
 # TLS/SSL certs provisioning :closed_lock_with_key:
 
 The `certs` variable in `[group_vars/all/tenants_global.yml](group_vars/all/tenants_global.yml)` controls how TLS material is provided (`selfsigned`, `certbot` or `custom`). Override it per host in the inventory when a single tenant needs a different mode.
@@ -723,6 +763,8 @@ Production tenants exposed to the Internet should keep:
 
 HAProxy TLS baseline (TLS 1.2+, modern ciphers, HSTS, backend re-encrypt): `[docs/haproxy_tls_iso27001.md](docs/haproxy_tls_iso27001.md)`.
 
+**nftables service allowlists** (Postgres, Redis, MinIO, Gearman, exporters/Prometheus, ACD, nginx; **on by default** in `group_vars/all/tenants_global.yml`; disable per tenant with `*_nftables: false`): `[docs/security.md](docs/security.md)`.
+
 ![Diagrama security](./png/security.png)
 
 The diagram is the AIO + Edge posture: the **Tenant Edge Server** holds the public IP (users, WebRTC media, ITSP SIP). The **Tenant OML Server** (data / `omlapp_web` / ACD / workers) only needs a private IP plus SSH from your admin network. Prometheus is **not** a public port — scrape on LAN or via `https://<fqdn>/prom` on the Edge.
@@ -768,7 +810,8 @@ HAProxy (`Network=host`, outside the pod) + `telephony_edge.pod` (Kamailio WebRT
 | 9273                                                                    | TCP      | Kamailio PSTN metrics                                               | LAN-only                       |
 | 9274                                                                    | TCP      | Kamailio WebRTC metrics                                             | LAN-only                       |
 | 22223                                                                   | TCP      | RTPengine metrics                                                   | LAN-only                       |
-| 9100 / 9882                                                             | TCP      | Node / Podman exporters                                             | LAN-only inter-node            |
+| 9100 / 9882                                                             | TCP      | Node / Podman exporters                                             | Inventory `omni_ip_lan` only (nftables allowlist) |
+
 
 
 Do **not** publish `:9090` on the Edge. Prometheus lives on `omlapp_web` / AIO; HAProxy fronts it at `/prom` (see below).
@@ -781,18 +824,22 @@ In AIO + Edge, AIT and fully split layouts these hosts should have **no** user/I
 | Port                                                        | Protocol | Component                                                     | Scope                                                                           |
 | ----------------------------------------------------------- | -------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | 22                                                          | TCP      | SSH                                                           | Admin / bastion only                                                            |
-| 443                                                         | TCP      | Nginx on `omlapp_web` (HAProxy backend, TLS re-encrypt)       | **From Edge** `omni_ip_lan` **only**                                            |
-| `acd_trunk_sip_port` (default **5070**)                     | UDP      | Asterisk PJSIP trunk (Kamailio PSTN → ACD)                    | **From Edge → ACD** (`acd_nodes`). On co-located AIO/edge+ACD: `127.0.0.1:5070` |
-| `acd_rtp_port_min`–`acd_rtp_port_max` (default 40000–50000) | UDP      | Asterisk RTP (internal leg toward RTPengine)                  | **Between Edge and ACD** — not from the Internet                                |
-| `acd_agent_sip_port` (default 5160)                         | UDP      | Asterisk agent SIP                                            | LAN / localhost                                                                 |
-| 7088 / 7098                                                 | TCP      | Asterisk ARI / ACD app metrics                                | LAN-only                                                                        |
-| 5432 / 9000 / 9001                                          | TCP      | PostgreSQL / MinIO (`data_statefull`)                         | LAN-only inter-node                                                             |
-| 6379 / 4730                                                 | TCP      | Redis / Gearman (`data_stateless`)                            | LAN-only inter-node                                                             |
-| 9090                                                        | TCP      | Prometheus (`omlapp_web` / AIO)                               | LAN-only, or via Edge `/prom`                                                   |
-| 9100 / 9882                                                 | TCP      | Node / Podman exporters (every host with `observability.pod`) | LAN-only inter-node                                                             |
-| 9187                                                        | TCP      | Postgres exporter (`data_statefull`)                          | LAN-only inter-node                                                             |
-| 9121 / 9418                                                 | TCP      | Redis / Gearman exporters (`data_stateless`)                  | LAN-only inter-node                                                             |
-| 9117                                                        | TCP      | uWSGI exporter (`omlapp_web`)                                 | LAN-only inter-node                                                             |
+| 80 / 443                                                    | TCP      | Nginx on `omlapp_web` (HAProxy backend; TLS re-encrypt on 443)| Edge `omni_ip_lan` + localhost (nftables allowlist when `nginx_nftables`; only if inventory has group `edge`) |
+| 9191                                                        | TCP      | uWSGI stats on `omlapp_web`                                   | Inventory `omni_ip_lan` only (nftables allowlist when `nginx_nftables`; + local Podman bridge `omnileads`; optional `nginx_nftables_extra_src`) |
+| `acd_trunk_sip_port` (default **5070**)                     | UDP      | Asterisk PJSIP trunk (Kamailio PSTN → ACD)                    | Edge `omni_ip_lan` + localhost only (nftables allowlist on ACD host, hook `input`; co-located AIO: `127.0.0.1`) |
+| `acd_rtp_port_min`–`acd_rtp_port_max` (default 40000–50000) | UDP      | Asterisk RTP (internal leg toward RTPengine)                  | Edge `omni_ip_lan` + localhost only (nftables allowlist on ACD host)            |
+| `acd_agent_sip_port` (default 5160)                         | UDP      | Asterisk agent SIP                                            | Inventory `omni_ip_lan` + localhost (nftables allowlist on ACD host; optional `acd_nftables_extra_src`) |
+| 7088 / 7098                                                 | TCP      | Asterisk ARI / ACD app metrics                                | Inventory `omni_ip_lan` + localhost (nftables allowlist on ACD host)             |
+| 5432                                                        | TCP      | PostgreSQL (`data_statefull` / AIO)                           | Inventory `omni_ip_lan` only (nftables allowlist on the Postgres host; + local Podman bridge `omnileads`; optional `postgres_nftables_extra_src`) |
+| 9000 / 9001                                                 | TCP      | MinIO API / console (`data_statefull` / AIO)                  | Inventory `omni_ip_lan` only (nftables allowlist on the MinIO host; + local Podman bridge `omnileads`; optional `minio_nftables_extra_src`) |
+| 6379                                                        | TCP      | Redis (`data_stateless` / AIO)                                | Inventory `omni_ip_lan` only (nftables allowlist on the Redis host; + local Podman bridge `omnileads`; optional `redis_nftables_extra_src`) |
+| 4730                                                        | TCP      | Gearman (`data_stateless` / AIO)                              | Inventory `omni_ip_lan` only (nftables allowlist on the Gearman host; + local Podman bridge `omnileads`; optional `gearman_nftables_extra_src`) |
+| 9090                                                        | TCP      | Prometheus (`omlapp_web` / AIO)                               | Inventory `omni_ip_lan` only (nftables allowlist via `observability_prometheus`; human access via Edge `/prom`; optional `observability_nftables_extra_src`) |
+| 9100 / 9882                                                 | TCP      | Node / Podman exporters (every host with observability)       | Inventory `omni_ip_lan` only (nftables allowlist; + local Podman bridge `omnileads`) |
+| 9187                                                        | TCP      | Postgres exporter (`data_statefull`)                          | Inventory `omni_ip_lan` only (nftables allowlist)                               |
+| 9121 / 9418                                                 | TCP      | Redis / Gearman exporters (`data_stateless`)                  | Inventory `omni_ip_lan` only (nftables allowlist)                               |
+| 7099                                                        | TCP      | Dialer pacing exporter (`data_stateless`, omnidialer)         | Inventory `omni_ip_lan` only (nftables allowlist)                               |
+| 9117                                                        | TCP      | uWSGI exporter (`omlapp_web`)                                 | Inventory `omni_ip_lan` only (nftables allowlist)                               |
 
 
 Media path in 3.X: browsers and the ITSP send RTP/SRTP to **RTPengine on the Edge**. Asterisk RTP (`40000–50000`) is the private hairpin between Edge and ACD, not a second Internet range.
@@ -1463,7 +1510,7 @@ OMniLeads 3.X breaks compatibility with the 2.X inventory layout and runtime.
   - Centralize secrets in `group_vars/all/vault.yml` (Vault) and shared settings in `group_vars/all/tenants_global.yml`.
   - Drop deprecated variables (`infra_env`, `omnileads_img`, `asterisk_img`, `upgrade_from_oml_1`, `restore_file_timestamp`, `callrec_transcriptions`, `acd_pjsip_transport_*`, `acd_api_listen_ip`, `dialer_user`).
   - Re-set image references through `APP_IMG`, `ACD_IMG`, `NGINX_IMG`, etc. in `group_vars/all/images.yml` (or rely on the shipped defaults).
-2. Keep the same `postgres_user`, `postgres_password` and `postgres_database` you had on 2.X (`postgres_password` now comes from `vault_postgres_password` via `tenants_global.yml`).
+2. Keep the same `postgres_username`, `postgres_password` and `postgres_database` you had on 2.X (`postgres_password` now comes from `vault_postgres_pass` via `tenants_global.yml`). The password charset is `[A-Za-z0-9._~-]`.
 3. Make sure the variables match between the 2.X source and the new 3.X tenant before pointing the new instance at the backup files (`backup_filename` and `backup_filename_OMD` on the inventory host).
 
 There are two ways to do it:

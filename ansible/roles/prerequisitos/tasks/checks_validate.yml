@@ -35,7 +35,7 @@
       - certs is defined and (certs | string | length) > 0
       - ansible_user is defined and (ansible_user | string | length) > 0
       # PostgreSQL (cliente, siempre necesario aunque postgres sea externo)
-      - postgres_user is defined and (postgres_user | string | length) > 0
+      - postgres_username is defined and (postgres_username | string | length) > 0
       - postgres_password is defined and (postgres_password | string | length) > 0
       - postgres_port is defined
       - postgres_database is defined and (postgres_database | string | length) > 0
@@ -72,6 +72,7 @@
       # Vault (kamailio_webrtc_auth_eph_key se referencia desde runtime.yml -> vault_kamailio_webrtc_auth_eph_key)
       - kamailio_webrtc_auth_eph_key is defined and (kamailio_webrtc_auth_eph_key | string | length) > 0
       - django_secret_key is defined and (django_secret_key | string | length) > 0
+      - oml_internal_secret is defined and (oml_internal_secret | string | length) > 0
       - fqdn is defined and (fqdn | string | length) > 0
     fail_msg: >-
       Faltan variables globales requeridas en el inventario, group_vars/all/images.yml
@@ -126,6 +127,28 @@
   tags:
     - always
 
+- name: CHECKS Validate system SMTP when email_smtp_relay is enabled
+  ansible.builtin.assert:
+    that:
+      - email_default_from is defined and (email_default_from | string | length) > 0
+      - email_host is defined and (email_host | string | length) > 0
+      - email_user is defined and (email_user | string | length) > 0
+      - email_password is defined and (email_password | string | length) > 0
+      - email_port is defined
+      - (email_use_tls | default('') | string | length) > 0 or (email_use_ssl | default('') | string | length) > 0
+      - not (
+          (email_use_tls | default('False') | string) in ['True', 'true', '1']
+          and (email_use_ssl | default('False') | string) in ['True', 'true', '1']
+        )
+    fail_msg: >-
+      Con email_smtp_relay=true hay que declarar email_default_from, email_host,
+      email_user, email_password, email_port, y email_use_tls o email_use_ssl
+      (no ambos True). Password vía vault (vault_email_password). Esto es el SMTP
+      de sistema Django; la canalidad Email se configura en la UI.
+  when: email_smtp_relay | default(false) | bool
+  tags:
+    - always
+
 - name: CHECKS Validate AMI credentials when ACD component is enabled
   ansible.builtin.assert:
     that:
@@ -149,11 +172,63 @@
       - AUDIOSOCKET_IMG is defined
       - (AUDIOSOCKET_IMG | string | length) > 0
       - (voicebot_vendor | default('ces') | lower) != 'ces' or (audiosocket_gcp_app_id | default('') | string | trim | length) > 0
+    fail_msg: >-
+      audiosocket_enabled requiere AUDIOSOCKET_IMG (tag CI en images.yml)
+      y audiosocket_gcp_app_id si voicebot_vendor=ces
+  when:
+    - audiosocket_enabled | default(false) | bool
+    - component_acd_enabled | default(false) | bool
+  tags:
+    - always
+
+# google_credentials.json sigue siendo obligatorio salvo auth alternativa
+# (bearer env, bearer file o JSON inline Base64).
+- name: CHECKS Validate AudioSocket GCP credentials file when required
+  ansible.builtin.assert:
+    that:
       - (prerequisitos_tenant_instances_dir ~ '/google_credentials.json') is file
     fail_msg: >-
-      audiosocket_enabled requiere AUDIOSOCKET_IMG (tag CI en images.yml),
-      audiosocket_gcp_app_id si voicebot_vendor=ces, y
+      audiosocket_enabled sin auth alternativa requiere
       {{ prerequisitos_tenant_instances_dir }}/google_credentials.json
+      (o definir audiosocket_gcp_bearer_token, audiosocket_gcp_bearer_token_file
+      o audiosocket_gcp_credentials_json)
+  when:
+    - audiosocket_enabled | default(false) | bool
+    - component_acd_enabled | default(false) | bool
+    - (audiosocket_gcp_bearer_token | default('') | string | trim | length) == 0
+    - (audiosocket_gcp_bearer_token_file | default('') | string | trim | length) == 0
+    - (audiosocket_gcp_credentials_json | default('') | string | trim | length) == 0
+  tags:
+    - always
+
+- name: CHECKS Validate AudioSocket GCP auth alternative formats
+  ansible.builtin.assert:
+    that:
+      - >-
+        (audiosocket_gcp_credentials_json | default('') | string | trim | length) == 0
+        or (
+          (audiosocket_gcp_credentials_json | trim | length) == (audiosocket_gcp_credentials_json | trim | regex_replace('\\s', '') | length)
+          and (audiosocket_gcp_credentials_json | trim is not match('^\\{'))
+        )
+      - >-
+        (audiosocket_gcp_bearer_token | default('') | string | trim | length) == 0
+        or (
+          (audiosocket_gcp_bearer_token | trim | length) == (audiosocket_gcp_bearer_token | trim | regex_replace('\\s', '') | length)
+        )
+      - >-
+        (
+          (audiosocket_gcp_bearer_token_file | default('') | string | trim | length) == 0
+          and (audiosocket_gcp_bearer_token_host_file | default('') | string | trim | length) == 0
+        )
+        or (
+          (audiosocket_gcp_bearer_token_file | default('') | string | trim | length) > 0
+          and (audiosocket_gcp_bearer_token_host_file | default('') | string | trim | length) > 0
+        )
+    fail_msg: >-
+      Auth CES inválida: audiosocket_gcp_credentials_json debe ser Base64 de una sola
+      línea (sin empezar por '{'); audiosocket_gcp_bearer_token sin espacios ni saltos
+      de línea; audiosocket_gcp_bearer_token_file y audiosocket_gcp_bearer_token_host_file
+      ambos vacíos o ambos definidos.
   when:
     - audiosocket_enabled | default(false) | bool
     - component_acd_enabled | default(false) | bool
@@ -270,7 +345,9 @@
         + (['google_maps_api_key (vacío -> mapa CRM deshabilitado)']
            if (google_maps_api_key | default('') | string) in ['', 'NULL'] else [])
         + (['callrec_transcriber_api_key (transcripciones STT no funcionarán)']
-           if (callrec_transcriber_api_key | default('') | string | length) == 0 else [])
+           if (callrec_transcriber_enabled | default(true) | bool)
+              and (callrec_transcriptions_engine | default('local') | string | trim | lower) not in ['', 'none', 'disabled', 'false', 'off']
+              and (callrec_transcriber_api_key | default('') | string | length) == 0 else [])
         + (['haproxy_prom_allowed_src (vacío -> /prom denegado en HAProxy edge)']
            if ('edge' in group_names)
               and ((haproxy_prom_allowed_src | default([])) | length == 0) else [])

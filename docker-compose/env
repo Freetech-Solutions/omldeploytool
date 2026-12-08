@@ -9,6 +9,10 @@ OML_HOSTNAME=127.0.0.1
 PUBLIC_IP=${OML_HOSTNAME}
 # If you want to use a FQDN, set it here
 FQDN=omnileads.sephir.tech
+
+# TLS presented by nginx (WSS pin of acd-conf-generator must match this leaf).
+NGINX_CERTS_DIR=.custom_conf/certs
+NGINX_CERT_FILE=.custom_conf/certs/cert.pem
 # --- Timezone for the environment
 TZ=America/Argentina/Cordoba
 # --- If you want to use the docker-compose scale option, set this variable to true
@@ -28,24 +32,23 @@ PSTN_EMULATOR_IP=10.22.72.99
 #                                  Components image version                                       #
 #                              versions of each image to deploy                                   #
 ###################################################################################################
----
 # --- OMniLeads images WEB
-APP_IMG=docker.io/freetechsolutions/omlapp:20261111-e8a55a17
-NGINX_IMG=docker.io/omnileads/nginx:20261111-5a2d2f4d
-WS_IMG=docker.io/omnileads/websockets:20261111-f1c83db4
+APP_IMG=docker.io/freetechsolutions/omlapp:20261130-85915684
+NGINX_IMG=docker.io/freetechsolutions/nginx:20261201-272756af
+WS_IMG=docker.io/freetechsolutions/websockets:20261203-b03f15e9
 
 # --- OMniLeads images TEL
-ACD_IMG=docker.io/omnileads/acd:20261111-2c73a6b5
-KAMAILIO_IMG=docker.io/omnileads/kamailio:20261111-b8eac91c
-RTPENGINE_IMG=docker.io/omnileads/rtpengine:20261111-2d151aef
+ACD_IMG=docker.io/freetechsolutions/acd:20261207-361bac76
+KAMAILIO_IMG=docker.io/freetechsolutions/kamailio:20261202-9665c4d3
+RTPENGINE_IMG=docker.io/freetechsolutions/rtpengine:20261124-abca31dc
 CALLREC_COMPRESSOR_IMG=docker.io/freetechsolutions/callrec_compressor:20260930-1ada2b56
 CALLREC_TRANSCRIBER_IMG=docker.io/freetechsolutions/callrec_transcriber:20260930-1ada2b56
-FASTAGI_IMG=docker.io/omnileads/fastagi:20261111-7e0ee29f
-AUDIOSOCKET_IMG=docker.io/omnileads/audiosocket:20261111-9b4ed267
+FASTAGI_IMG=docker.io/freetechsolutions/fastagi:20261202-60f13897
+AUDIOSOCKET_IMG=docker.io/omnileads/audiosocket:20261202-7fa7afad
 
 # --- OMniLeads images DIALER
-DIALER_API_IMG=docker.io/freetechsolutions/dialer_api:20261113-deefd7cc
-DIALER_WORKER_IMG=docker.io/freetechsolutions/dialer_worker:20261113-deefd7cc
+DIALER_API_IMG=docker.io/freetechsolutions/dialer_api:20261207-9b759909
+DIALER_WORKER_IMG=docker.io/freetechsolutions/dialer_worker:20261207-9b759909
 
 # --- OMniLeads utilities images
 BACKUP_RESTORE_IMG=docker.io/freetechsolutions/backup_restore:20261111-1cb48093
@@ -105,6 +108,10 @@ SIP_SECRET_KEY=${AUTHEPH_SK}
 
 # Django SECRET_KEY (sessions, CSRF, signed cookies)
 DJANGO_SECRET_KEY=s1+*bfrvb@=k@c&9=pm!0sijjewneu5p5rojil#q+!a2y&as-4
+
+# Shared secret for internal components (Django, ACD, dialer, websocket-server).
+# Sent as header X-OML-INTERNAL-SECRET and as /channels/omnidialer/<secret> path segment.
+OML_INTERNAL_SECRET=CHANGE_ME_OML_INTERNAL_SECRET
 
 # Django ALLOWED_HOSTS (fqdn + host IP + localhost; optional extra hosts comma-separated)
 DJANGO_ALLOWED_HOSTS=${FQDN},${OML_HOSTNAME},127.0.0.1,omlapp,nginx
@@ -186,9 +193,14 @@ ACD_WEBHOOK_TRANSFER_TTL=10
 SHORTCALL_DURATION_THRESHOLD_SEC=5
 # Failover cola → destinos no-campaña (IVR/TC/…) vía dialplan. false = solo campaña→campaña.
 FAILOVER_DIALPLAN_ENABLED=false
+# NOTSURE AMD: false = EXIT_AMD. AGENT = campañas sin voicebot; VOICEBOT = con voicebot.
+AMD_ALLOW_NOTSURE_TO_AGENT=false
+AMD_ALLOW_NOTSURE_TO_VOICEBOT=false
 ACD_REC_PATH=/var/spool/asterisk/recording
-# AMDREC=True: MixMonitor + upload async de samples AMD a recordings/amd/ (dataset ML). Default off.
-# Debe estar en acd-server y acd-app (mismo valor).
+# AMD_SAMPLE_REC=1 (acd-server): MixMonitor en dialplan [amd] → recording/amd/*.wav
+# AMDREC=True (acd-app): upload async con amd_monitor.py → s3://…/amd/YYYY-MM-DD/
+# Son flags distintos: grabar ≠ subir.
+AMD_SAMPLE_REC=1
 AMDREC=True
 
 # Voicebot AudioSocket (ARI externalMedia). Host:port visto desde acd-app / Asterisk.
@@ -248,6 +260,12 @@ WEBSOCKET_LOGGER=DEBUG:fts.oml.services.websockets;INFO:websockets.server
 # --- IP or hostname that each instance will invoke when locating the other    
 WEBSOCKET_REDIS_HOSTNAME=redis://redis:6379
 
+# Session /consumers auth: call Django ws-auth and allow browser Origin
+WEBSOCKET_DJANGO_HOSTNAME=${DJANGO_HOSTNAME}
+WEBSOCKET_DJANGO_PORT=${UWSGI_PORT}
+# Comma-separated Origins (must match the URL the browser uses)
+WS_ALLOWED_ORIGINS=https://${FQDN}
+
 #########################################################################################################
 #                                           KAMAILIO                                                    #
 #########################################################################################################
@@ -280,6 +298,8 @@ KAMAILIO_DEBUG_ENABLED=true
 KAMAILIO_DEBUG_LEVEL=2
 
 KAMAILIO_CERTS_LOCATION=/etc/kamailio/certs
+# SIP TLS :5061 (same certs as Nginx). Per-call TLS needs X-OML-Transport: tls on the trunk.
+KAMAILIO_TLS_ENABLE=false
 
 # ACD_NODES: comma-separated ACD trunk addresses (ip:port). Use the static
 KAMAILIO_ACD_NODES=${ACD_HOST_IP}:5070
@@ -287,6 +307,11 @@ KAMAILIO_ACD_NODES=${ACD_HOST_IP}:5070
 KAMAILIO_ITSP_NODES=${PSTN_EMULATOR_IP}:5070
 
 KAMAILIO_PSTN_QA=true
+# Codecs offered to the ITSP via RTPengine (comma-separated).
+# Allowed: PCMA, PCMU (or alaw/ulaw), G723, G722, G729, G729a, speex, GSM, opus.
+# Default PCMA,PCMU. Omit them to mask toward ITSP (e.g. GSM or G729 alone).
+# Empty = pass through Asterisk SDP unchanged.
+KAMAILIO_PSTN_CODECS=PCMA,PCMU
 
 # Google Telephony Platform (CX Agent Studio voicebot). Off by default.
 
@@ -300,6 +325,10 @@ NGINX_EXT_PORT=443
 
 # --- Select "rproxy" for dev-env or "static" for prod-env or test-env
 NGINX_WEBUI_MODE=static
+# Core SPA (email embeds under /webui/app/... → /webui-app/...). After collectstatic.
+NGINX_WEBUI_APP_PATH=/opt/omnileads/static/webui-app
+# Dev only (WEBUI_MODE=rproxy): host:port of webui vite (webui/dockerfile, port 80).
+# NGINX_WEBUI_APP_HOST=webui:80
 NGINX_WALLBOARD_WEBUI_PATH=/opt/omnileads/static/webui-wallboard
 NGINX_PREMIUMREPORTS_WEBUI_PATH=/opt/omnileads/static/webui-premiumreports
 # -----------------------------------------------------------------------------
@@ -308,6 +337,11 @@ NGINX_PREMIUMREPORTS_WEBUI_PATH=/opt/omnileads/static/webui-premiumreports
 # of the external hostname of the OMniLeads Data Stateless Server.
 REDIS_HOSTNAME=redis
 REDIS_PORT=6379
+# ACL (Redis 7). Empty REDIS_PASSWORD = no AUTH.
+# Enables default + omnileads with the same password (Kamailio db_redis = AUTH password only).
+# Charset for conf/Kamailio URL: [A-Za-z0-9._~-] (no @ : / # ! or spaces).
+REDIS_USERNAME=omnileads
+REDIS_PASSWORD=oml-redis-dev-pass
 
 # ------------------------------------------------------------------------------
 # --- On test-env or dev-env you must set the RTPENGINE_HOSTNAME variable with "rtpengine" string
@@ -382,8 +416,8 @@ DIALER_REDIS_SERVER=${REDIS_HOSTNAME}
 DIALER_REDIS_PORT=${REDIS_PORT}
 DIALER_REDIS_DB=3
 
-# --- OML Websocket channel path (adjust if OML is running in other host)
-DIALER_DCHANNELS_URL=wss://${NGINX_HOSTNAME}/channels/omnidialer/${DIALER_PASSWORD}
+# --- OML Websocket channel path base (dialer-api appends /${OML_INTERNAL_SECRET})
+DIALER_DCHANNELS_URL=wss://${NGINX_HOSTNAME}/channels/omnidialer
 
 # --- Postgres dialer conn params (misma instancia que OML; DB dedicada omnidialer)
 DIALER_POSTGRES_USER=${POSTGRES_USER}

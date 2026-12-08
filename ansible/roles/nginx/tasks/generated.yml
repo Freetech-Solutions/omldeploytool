@@ -36,6 +36,19 @@
     - upgrade
     - update
 
+- name: NGINX Restart nginx when TLS cert or key changed
+  ansible.builtin.systemd:
+    name: nginx.service
+    state: restarted
+    daemon_reload: yes
+  when: >-
+    (prerequisitos_ssl_cert_changed | default(false) | bool)
+    or (prerequisitos_ssl_key_changed | default(false) | bool)
+  tags:
+    - install
+    - upgrade
+    - update
+
 - name: NGINX Enable and start oml nginx service
   systemd:
     name: nginx.service

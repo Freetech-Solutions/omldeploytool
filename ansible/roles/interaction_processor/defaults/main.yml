@@ -1,2 +1,3 @@
 ---
 component_interaction_processor_enabled: false
+callrec_transcriber_enabled: true

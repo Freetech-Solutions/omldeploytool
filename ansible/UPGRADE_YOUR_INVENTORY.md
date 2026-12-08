@@ -312,6 +312,8 @@ Los nombres tienen que coincidir con `ssl_cert_file_name` y `ssl_key_file_name`.
 
 Secretos que antes iban en texto plano (`postgres_password`, claves S3, `django_secret_key`, `kamailio_webrtc_auth_eph_key`, AMI, dialer, API keys) viven en `group_vars/all/vault.yml` y se referencian como `{{ vault_* }}`. Los defaults globales ya están cableados en `tenants_global.yml`; en `vars.yml` solo se pisa lo que es propio de la instancia (password de Postgres, bucket, ITSP, FQDN).
 
+`vault_postgres_pass` y `vault_redis_pass` usan solo `[A-Za-z0-9._~-]`. Sin espacio, `@`, `:`, `/`, `#`, `!`, `?`, `%` ni `+`. El dialer pone la clave de Postgres en `postgresql://usuario:clave@host` sin codificarla, y Kamailio manda la de Redis en `AUTH` y en una URL.
+
 ## Qué cambia respecto de un inventario 2.X
 
 1. **Un archivo por instancia.** Separá cada tenant o cluster del inventario viejo en `instances/<instancia>/inventory.yml`.

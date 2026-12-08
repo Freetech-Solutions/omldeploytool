@@ -88,6 +88,8 @@ x-django-common: &django-common
     DJANGO_HOSTNAME: ${DJANGO_HOSTNAME}
     DJANGO_ALLOW_ASYNC_UNSAFE: "true"
     DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE}
+    # System SMTP (Django): dummy by default in compose. Override EMAIL_* for a real
+    # relay. Email Pro channel (IMAP/SMTP per mailbox) is configured in the UI + email-fetch.
     EMAIL_BACKEND: "django.core.mail.backends.dummy.EmailBackend"
     EPHEMERAL_USER_TTL: ${EPHEMERAL_USER_TTL}
     GEARMAN_JOB_SERVERS: ${GEARMAN_JOB_SERVERS}
@@ -98,6 +100,7 @@ x-django-common: &django-common
     KAMAILIO_PORT: ${KAMAILIO_WEBRTC_SIP_PORT}
     LOGIN_FAILURE_LIMIT: ${LOGIN_FAILURE_LIMIT}
     OML_BUILD_DATE: ${APP_IMG}
+    OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
     OMNILEADS_HOSTNAME: ${NGINX_HOSTNAME}
     OML_OMNIDIALER_SECRET: ${DIALER_PASSWORD}
     OMNIDIALER_HOST: ${DIALER_API_HOST}
@@ -110,6 +113,8 @@ x-django-common: &django-common
     PGHOSTHA: ${POSTGRES_HA}
     PGHOSTRO: ${POSTGRES_NODE_RO}
     REDIS_HOSTNAME: ${REDIS_HOSTNAME}
+    REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+    REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     SESSION_COOKIE_AGE: ${SESSION_COOKIE_AGE}
     STORAGE_PRESIGNED_URL_TTL: ${STORAGE_PRESIGNED_URL_TTL:-120}
     TOKEN_EXPIRED_AFTER_SECONDS: ${TOKEN_EXPIRED_AFTER_SECONDS:-3600}
@@ -172,6 +177,8 @@ x-dialer-worker-common: &dialer-worker-common
     REDIS_OML_PORT: ${REDIS_PORT}
     REDIS_DIALER_SERVER: ${REDIS_HOSTNAME}
     REDIS_DIALER_PORT: ${REDIS_PORT}
+    REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+    REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     PYTHON_LOGLEVEL: ${DIALER_PYTHON_LOGLEVEL}
     TIME_BETWEEN_CALLS: ${DIALER_TIME_BETWEEN_CALLS}
     DIALER_CHANNEL_AUDIT_INTERVAL_SEC: ${DIALER_CHANNEL_AUDIT_INTERVAL_SEC:-60}
@@ -195,6 +202,7 @@ x-dialer-worker-common: &dialer-worker-common
     DIALER_THROTTLE_MIN_HITS: ${DIALER_THROTTLE_MIN_HITS:-20}
     DIALER_MAX_DIAL_RATIO: ${DIALER_MAX_DIAL_RATIO:-3}
     DIALER_ATTEMPT_ID_ENABLED: ${DIALER_ATTEMPT_ID_ENABLED:-true}
+    OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
     TZ: ${TZ}
 
 # ACD common template
@@ -221,6 +229,9 @@ x-acd-ari-env: &acd-ari-env
   ACD_WEBHOOK_TRANSFER_TTL: ${ACD_WEBHOOK_TRANSFER_TTL}
   SHORTCALL_DURATION_THRESHOLD_SEC: ${SHORTCALL_DURATION_THRESHOLD_SEC:-5}
   FAILOVER_DIALPLAN_ENABLED: ${FAILOVER_DIALPLAN_ENABLED:-false}
+  # NOTSURE AMD: false = EXIT_AMD. AGENT = campañas sin voicebot; VOICEBOT = con voicebot.
+  AMD_ALLOW_NOTSURE_TO_AGENT: ${AMD_ALLOW_NOTSURE_TO_AGENT:-false}
+  AMD_ALLOW_NOTSURE_TO_VOICEBOT: ${AMD_ALLOW_NOTSURE_TO_VOICEBOT:-false}
   ARI_URL: http://${ACD_HOSTNAME}:${ACD_ARI_PORT}
   ARI_USER: ${ACD_AMI_USER}
   ARI_PASSWORD: ${ACD_AMI_PASSWORD}
@@ -230,6 +241,8 @@ x-acd-ari-env: &acd-ari-env
   BUCKET_NAME: ${BUCKET_NAME}
   BUCKET_ENDPOINT: ${BUCKET_ENDPOINT_INTERNAL}
   REDIS_URL: redis://${REDIS_HOSTNAME}:${REDIS_PORT}
+  REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
   OMNILEADS_HOSTNAME: ${NGINX_HOSTNAME}
   OMNILEADS_PROTOCOL: https
   OMNILEADS_VERIFY_SSL: "false"
@@ -238,11 +251,13 @@ x-acd-ari-env: &acd-ari-env
   TENANT_ID: ${FQDN}
   REDIS_HOST: ${REDIS_HOSTNAME}
   RECORDING_BASE_PATH: /var/spool/asterisk/recording
-  # AMDREC=True: upload async de samples AMD a recordings/amd/. Requiere mismo flag en acd-server.
+  # AMDREC=True: upload async (amd_monitor.py → amd/YYYY-MM-DD/). No es MixMonitor.
+  # MixMonitor: AMD_SAMPLE_REC=1 solo en acd-server (dialplan [amd]).
   AMDREC: ${AMDREC:-False}
   AUDIOSOCKET_ADDR: ${AUDIOSOCKET_ADDR:-audiosocket:9092}
   AUDIOSOCKET_SESSION_TTL_SEC: ${AUDIOSOCKET_SESSION_TTL_SEC:-3600}
   PYTHON_LOGLEVEL: ${ACD_LOG_LEVEL:-error}
+  OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
   TZ: ${TZ}
   WEBRTC_TRUNK: webrtc-trunk
 
@@ -291,8 +306,9 @@ x-asterisk-server-env: &asterisk-server-env
   TZ: ${TZ}
   WEBRTC_PROXY_HOSTNAME: ${KAMAILIO_WEBRTC_HOSTNAME:-kamailio-webrtc}
   WEBRTC_PROXY_PORT: ${KAMAILIO_WEBRTC_UDP_PORT:-10060}
-  # AMDREC=True: MixMonitor del recorte AMD (samples ML). Default off.
-  AMDREC: ${AMDREC:-False}
+  # MixMonitor del recorte AMD (samples ML). Dialplan [amd] lee AMD_SAMPLE_REC=1.
+  AMD_SAMPLE_REC: ${AMD_SAMPLE_REC:-0}
+  OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
 
 # Asterisk Conf Generator common template
 x-asterisk-conf-generator-common: &asterisk-conf-generator-common
@@ -303,6 +319,9 @@ x-asterisk-conf-generator-common: &asterisk-conf-generator-common
   volumes:
     - asterisk_conf:/home/omnileads/astconf
     - asterisk_sounds:/home/omnileads/sounds
+    # Leaf que presenta nginx. astconf.py lo pinea; el hostname (nginx) no está en el SAN.
+    # Debe ser el mismo cert.pem de NGINX_CERTS_DIR (ej. .custom_conf/certs/cert.pem).
+    - ${NGINX_CERT_FILE:-${REPO_PATH}/nginx/source/certs/cert.pem}:/etc/omnileads/certs/cert.pem:ro
 
 # Asterisk Conf Generator environment variables
 x-asterisk-conf-generator-env: &asterisk-conf-generator-env
@@ -311,6 +330,9 @@ x-asterisk-conf-generator-env: &asterisk-conf-generator-env
   ARI_USER: ${ACD_AMI_USER}
   ARI_PASS: ${ACD_AMI_PASSWORD}
   OMNILEADS_HOSTNAME: ${NGINX_HOSTNAME}
+  OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
+  OMNILEADS_VERIFY_SSL: "true"
+  OML_WS_CA_FILE: /etc/omnileads/certs/cert.pem
   TZ: ${TZ}
 
 # Callrec service common template
@@ -332,6 +354,7 @@ x-callrec-env-base: &callrec-env-base
   CALLREC_DEVICE: ${BUCKET_DEVICE}
   GEARMAN_HOST: ${GEARMAN_HOSTNAME}
   S3_BUCKET_NAME: ${BUCKET_NAME}
+  OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
   TZ: ${TZ}
 
 # ACD Worker common template (for call-logger and similar workers)
@@ -411,6 +434,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB} -q" ]
       interval: 5s
@@ -425,14 +449,19 @@ services:
     image: ${REDIS_IMG}
     <<: *base-service-common
     stop_grace_period: 30s
+    entrypoint: [ "/usr/local/bin/redis-oml-entrypoint.sh" ]
     environment:
       TZ: ${TZ}
       BIND_IP: 0.0.0.0
+      REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
     healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
+      test: [ "CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli --user \"$$REDIS_USERNAME\" -a \"$$REDIS_PASSWORD\" ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi" ]
       <<: *healthcheck-tcp
     volumes:
       - redis:/data
+      - ./redis/docker-entrypoint.sh:/usr/local/bin/redis-oml-entrypoint.sh:ro
 
   minio:
     image: ${MINIO_IMG}
@@ -442,6 +471,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_HTTP_ADMIN_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_HTTP_ADMIN_PASS}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
     healthcheck:
       test: [ "CMD", "mc", "ready", "local" ]
@@ -464,6 +494,8 @@ services:
     depends_on:
       minio:
         condition: service_healthy
+    environment:
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
     entrypoint: >
       /bin/sh -c " echo 'Esperando a que MinIO esté listo...'; sleep 5; echo 'Configurando alias de MinIO...'; /usr/bin/mc alias set myminio http://minio:9000 ${MINIO_HTTP_ADMIN_USER} ${MINIO_HTTP_ADMIN_PASS}; echo 'Verificando conexión...'; /usr/bin/mc admin info myminio; echo 'Creando bucket omnileads...'; /usr/bin/mc mb myminio/omnileads --ignore-existing; echo 'Creando usuario omlminio...'; /usr/bin/mc admin user add myminio omlminio ${BUCKET_SECRET_ACCESS_KEY}; echo 'Asignando política readwrite al usuario...'; /usr/bin/mc admin policy attach myminio readwrite --user omlminio; echo 'Configuración completada exitosamente'; "
 
@@ -472,6 +504,7 @@ services:
     <<: *base-service-common
     environment:
       TZ: ${TZ}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
     command: gearmand -t 1
     healthcheck:
       test: [ "CMD-SHELL", "gearadmin --status" ]
@@ -501,10 +534,13 @@ services:
       KAMAILIO_HOSTNAME: ${KAMAILIO_WEBRTC_HOSTNAME}
       KAMAILIO_PORT: ${KAMAILIO_HTTPS_PORT}
       S3_ENDPOINT: http://minio:9000
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
       WEBSOCKETS_HOSTNAME: ${WEBSOCKET_HOSTNAME}
       WEBSOCKETS_PORT: ${WEBSOCKET_PORT}
       WEBUI_MODE: ${NGINX_WEBUI_MODE}
+      WEBUI_APP_PATH: ${NGINX_WEBUI_APP_PATH:-/opt/omnileads/static/webui-app}
+      WEBUI_APP_HOST: ${NGINX_WEBUI_APP_HOST:-webui:80}
       WALLBOARD_WEBUI_PATH: ${NGINX_WALLBOARD_WEBUI_PATH}
       PREMIUMREPORTS_WEBUI_PATH: ${NGINX_PREMIUMREPORTS_WEBUI_PATH}
       WSGI_PORT: ${UWSGI_PORT}
@@ -519,7 +555,8 @@ services:
     volumes:
       - django_static:/opt/omnileads/static
       - django_callrec_zip:/opt/omnileads/asterisk/var/spool/asterisk/monitor
-      # - .custom_conf/certs/:/etc/omnileads/certs:ro
+      # Leaf+key que presenta nginx. Debe coincidir con NGINX_CERT_FILE (pin WSS de acd-conf-generator).
+      - ${NGINX_CERTS_DIR:-${REPO_PATH}/nginx/source/certs}:/etc/omnileads/certs:ro
 
   omlapp:
     build:
@@ -550,6 +587,7 @@ services:
     volumes:
       - django_static:/opt/omnileads/static
       - django_media:/opt/omnileads/media_root
+      - django_callrec_zip:/opt/omnileads/asterisk/var/spool/asterisk/monitor
       # - ${REPO_PATH}/django/:/opt/omnileads/ominicontacto/
 
   django-commands:
@@ -604,6 +642,12 @@ services:
       EVENT_LOOP: "uvloop"
       LOGGERS: ${WEBSOCKET_LOGGER}
       REDIS_HOST: ${WEBSOCKET_REDIS_HOSTNAME}
+      REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
+      DJANGO_HOSTNAME: ${WEBSOCKET_DJANGO_HOSTNAME}
+      DJANGO_PORT: ${WEBSOCKET_DJANGO_PORT}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS}
       PYTHONUNBUFFERED: 1
       TZ: ${TZ}
 
@@ -619,9 +663,12 @@ services:
       KAMAILIO_HOSTNAME: ${KAMAILIO_WEBRTC_HOSTNAME}
       KAMAILIO_IFACE: ${KAMAILIO_WEBRTC_IFACE}
       REDIS_HOSTNAME: ${REDIS_HOSTNAME}
+      REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       RTPENGINE_HOSTNAME: ${RTPENGINE_HOSTNAME}
       SHM_SIZE: ${KAMAILIO_SHM_SIZE}
       PKG_SIZE: ${KAMAILIO_PKG_SIZE}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
       HOMER_ENABLE: ${HOMER_ENABLE}
       HOMER_HOST: ${HOMER_HOSTNAME}
@@ -676,6 +723,13 @@ services:
     <<: *django-worker-common
     command: python manage.py actualizar_reporte_supervisores_scheduler
 
+  # Enterprise (enterprise_app): sincronización horaria del máximo de agentes concurrentes
+  # con el Register Server. Solo con imagen -enterprise: docker compose --profile enterprise
+  concurrency-scheduler:
+    <<: *django-worker-common
+    profiles: ["enterprise"]
+    command: python manage.py sincronizar_concurrencia_agentes_scheduler
+
   call-logger:
     build:
       context: ./$REPO_PATH/acd/
@@ -694,6 +748,9 @@ services:
       PYTHON_LOGLEVEL: ${ACD_LOG_LEVEL}
       REDIS_HOST: ${REDIS_HOSTNAME}
       REDIS_PORT: ${REDIS_PORT}
+      REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
 
 
@@ -717,6 +774,9 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       REDIS_HOSTNAME: ${REDIS_HOSTNAME}
       REDIS_PORT: ${REDIS_PORT}
+      REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
 
   acd-conf-generator:
@@ -769,6 +829,8 @@ services:
       REDIS_HOST: ${REDIS_HOSTNAME}
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_DB: ${AUDIOSOCKET_REDIS_DB:-0}
+      REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       PROJECT_ID: ${CES_PROJECT_ID}
       LOCATION: ${CES_LOCATION}
       APP_ID: ${CES_APP_ID}
@@ -778,6 +840,7 @@ services:
       OML_VOICEBOT_USERNAME: ${VOICEBOT_USERNAME:-}
       OML_VOICEBOT_PASSWORD: ${VOICEBOT_PASSWORD:-}
       AUDIOSOCKET_DEBUG_PII: ${AUDIOSOCKET_DEBUG_PII:-}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
     #volumes:
     #  - ${CES_GCP_JSON_PATH}:/secrets/gcp.json:ro
@@ -796,10 +859,13 @@ services:
       ARI_PASSWORD: ${ACD_AMI_PASSWORD}
       ARI_APP: ${ACD_APP}
       REDIS_URL: redis://${REDIS_HOSTNAME}:${REDIS_PORT}
+      REDIS_USERNAME: ${REDIS_USERNAME:-omnileads}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       ACD_AUDIT_NODE_ID: ${ACD_HOSTNAME}
       ACD_CHANNEL_AUDIT_INTERVAL_SEC: ${ACD_CHANNEL_AUDIT_INTERVAL_SEC:-5}
       ACD_CHANNEL_AUDIT_HB_TTL_SEC: ${ACD_CHANNEL_AUDIT_HB_TTL_SEC:-45}
       PYTHON_LOGLEVEL: ${ACD_LOG_LEVEL:-error}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
 
   # ----------------------------------------------------------------------------
@@ -858,6 +924,7 @@ services:
     environment:
       GEARMAN_JOB_SERVERS: ${GEARMAN_JOB_SERVERS}
       WEBSOCKET_SERVER: ${DIALER_DCHANNELS_URL}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
 
   dialer-process-contact:
@@ -957,6 +1024,8 @@ services:
       KAMAILIO_PUBLIC_UDP_PORT: ${KAMAILIO_PSTN_PUBLIC_UDP_PORT:-}
       RTPENGINE_SOCKET: udp:${RTPENGINE_HOSTNAME}:${RTPENGINE_BIND_UDP_PORT}
       KAMAILIO_CERTS_LOCATION: ${KAMAILIO_CERTS_LOCATION}
+      KAMAILIO_TLS_ENABLE: ${KAMAILIO_TLS_ENABLE:-false}
+      CODECS: ${KAMAILIO_PSTN_CODECS:-}
       KAMAILIO_PSTN_QA: ${KAMAILIO_PSTN_QA}
       GTP_ENABLE: ${GTP_ENABLE:-false}
       GTP_SIP_HOST: ${GTP_SIP_HOST:-sa.telephony.goog}
@@ -969,6 +1038,7 @@ services:
       HOMER_PORT: ${HOMER_PORT}
       HOMER_CAPTURE_ID: ${HOMER_KAMAILIO_PSTN_CAPTURE_ID:-2002}
       HOMER_NODE_NAME: ${HOMER_PSTN_NODE_NAME:-}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
     hostname: kamailio-pstn
     networks:
       omnileads:
@@ -990,6 +1060,7 @@ services:
       RTPENGINE_HOSTNAME: ${RTPENGINE_HOSTNAME}
       RTP_PORT_MIN: ${RTPENGINE_RTP_PORT_MIN}
       RTP_PORT_MAX: ${RTPENGINE_RTP_PORT_MAX}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
 
   # ----------------------------------------------------------------------------
@@ -1058,6 +1129,7 @@ services:
       OML_PASSWORD: ${VOICEBOT_PASSWORD}
       KAMAILIO_PSTN_HOSTNAME: ${KAMAILIO_PSTN_HOSTNAME:-kamailio-pstn}
       SUBNET: ${SUBNET}
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
     ports:
       - "4569:4569/udp"
@@ -1074,6 +1146,7 @@ services:
     <<: *optional-service-common
     environment:
       BIND_IP: "0.0.0.0"
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
     ports:
       - '127.0.0.1:7963:5540'
@@ -1090,6 +1163,7 @@ services:
       PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
       PGADMIN_CONFIG_WTF_CSRF_ENABLED: "True"
       PGADMIN_CONFIG_SESSION_COOKIE_SECURE: "False"
+      OML_INTERNAL_SECRET: ${OML_INTERNAL_SECRET}
       TZ: ${TZ}
     ports:
       - 127.0.0.1:5050:80/tcp

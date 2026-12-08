@@ -273,6 +273,12 @@ In your `.env`, append `-enterprise` to the `APP_IMG` tag:
 APP_IMG=docker.io/freetechsolutions/omlapp:<TAG>-enterprise
 ```
 
+Also enable the `enterprise` profile in the same `.env`, so the addon services (for example `concurrency-scheduler`, the hourly sync of the max concurrent agents with the Register Server) are started:
+
+```dotenv
+COMPOSE_PROFILES=enterprise
+```
+
 Then launch:
 
 ```

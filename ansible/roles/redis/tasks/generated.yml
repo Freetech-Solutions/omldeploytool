@@ -1,3 +1,27 @@
+---
+- name: REDIS Record whether this host renders redis.conf
+  ansible.builtin.set_fact:
+    redis_conf_managed: >-
+      {{
+        (scale_redis | default(false) | bool)
+        or ((redis_password | default('')) | string | length > 0)
+      }}
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Slurp redis.env before render
+  ansible.builtin.slurp:
+    src: /etc/default/redis.env
+  register: redis_env_before
+  failed_when: false
+  changed_when: false
+  no_log: true
+  tags:
+    - install
+    - upgrade
+    - update
 
 - name: REDIS Set Redis environment variables for this installation
   ansible.builtin.template:
@@ -6,9 +30,31 @@
     mode: "0640"
     owner: "{{ usuario }}"
     group: "{{ usuario }}"
-  notify: Restart redis service
   loop:
     - { src: "redis.env", dest: "/etc/default/redis.env" }
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Slurp redis.env after render
+  ansible.builtin.slurp:
+    src: /etc/default/redis.env
+  register: redis_env_after
+  failed_when: false
+  changed_when: false
+  no_log: true
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Slurp Quadlet before render
+  ansible.builtin.slurp:
+    src: /etc/containers/systemd/redis.container
+  register: redis_quadlet_before
+  failed_when: false
+  changed_when: false
   tags:
     - install
     - upgrade
@@ -30,7 +76,6 @@
     dest: /etc/containers/systemd/redis.container
     mode: "0644"
   register: redis_quadlet_file
-  notify: Restart redis service
   tags:
     - install
     - upgrade
@@ -40,6 +85,16 @@
   ansible.builtin.systemd:
     daemon_reload: yes
   when: redis_quadlet_file.changed
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Slurp Quadlet after render
+  ansible.builtin.slurp:
+    src: /etc/containers/systemd/redis.container
+  register: redis_quadlet_after
+  changed_when: false
   tags:
     - install
     - upgrade
@@ -67,24 +122,303 @@
     - update
   when: force_image_pull | bool or redis_image_cache.rc != 0
 
-- name: REDIS Template files for scale tunnings are rendered
-  template:
-    src: '{{ item.src }}'
-    dest: '{{ item.dest }}'
-  notify: Restart redis service
-  loop:
-    - { src: 'redis.conf', dest: '/etc/omnileads/redis.conf' }
+- name: REDIS Slurp redis.conf before render
+  ansible.builtin.slurp:
+    src: /etc/omnileads/redis.conf
+  register: redis_conf_before
+  failed_when: false
+  changed_when: false
+  no_log: true
+  when: redis_conf_managed | bool
   tags:
     - install
     - upgrade
     - update
-  when: scale_redis is defined and (scale_redis | bool)
+
+- name: REDIS Template redis.conf when scale tunings or ACL password are set
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+  loop:
+    - { src: "redis.conf", dest: "/etc/omnileads/redis.conf" }
+  when: redis_conf_managed | bool
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Slurp redis.conf after render
+  ansible.builtin.slurp:
+    src: /etc/omnileads/redis.conf
+  register: redis_conf_after
+  changed_when: false
+  no_log: true
+  when: redis_conf_managed | bool
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Decide which file changes need a pod restart
+  ansible.builtin.set_fact:
+    redis_env_changed: >-
+      {{
+        (redis_env_before is defined)
+        and ((redis_env_before.content | default('')) | length > 0)
+        and (redis_env_before_lines != redis_env_after_lines)
+      }}
+    redis_quadlet_changed: >-
+      {{
+        (redis_quadlet_before is defined)
+        and ((redis_quadlet_before.content | default('')) | length > 0)
+        and (redis_quadlet_before_lines != redis_quadlet_after_lines)
+      }}
+    redis_conf_changed: >-
+      {{
+        (redis_conf_managed | bool) and (
+          (
+            (redis_conf_before is defined)
+            and ((redis_conf_before.content | default('')) | length > 0)
+            and (redis_conf_before_lines != redis_conf_after_lines)
+          ) or (
+            (
+              (redis_conf_before is not defined)
+              or ((redis_conf_before.content | default('')) | length == 0)
+            )
+            and (scale_redis | default(false) | bool)
+            and (redis_conf_after_lines | length > 0)
+          )
+        )
+      }}
+  vars:
+    redis_env_before_lines: "{{ (redis_env_before.content | b64decode).split('\n') | reject('match', '^REDISCLI_') | map('trim') | reject('equalto', '') | list if (redis_env_before is defined and (redis_env_before.content | default('') | length > 0)) else [] }}"
+    redis_env_after_lines: "{{ (redis_env_after.content | b64decode).split('\n') | reject('match', '^REDISCLI_') | map('trim') | reject('equalto', '') | list if (redis_env_after is defined and (redis_env_after.content | default('') | length > 0)) else [] }}"
+    redis_quadlet_before_lines: "{{ (redis_quadlet_before.content | b64decode).split('\n') | map('trim') | reject('in', ['Volume=/etc/omnileads/redis.conf:/usr/local/etc/redis/redis.conf:ro', 'Exec=redis-server /usr/local/etc/redis/redis.conf']) | reject('equalto', '') | list if (redis_quadlet_before is defined and (redis_quadlet_before.content | default('') | length > 0)) else [] }}"
+    redis_quadlet_after_lines: "{{ (redis_quadlet_after.content | b64decode).split('\n') | map('trim') | reject('in', ['Volume=/etc/omnileads/redis.conf:/usr/local/etc/redis/redis.conf:ro', 'Exec=redis-server /usr/local/etc/redis/redis.conf']) | reject('equalto', '') | list if (redis_quadlet_after is defined and (redis_quadlet_after.content | default('') | length > 0)) else [] }}"
+    redis_conf_before_lines: "{{ (redis_conf_before.content | b64decode).split('\n') | reject('match', '^user ') | map('trim') | reject('equalto', '') | list if (redis_conf_before is defined and (redis_conf_before.content | default('') | length > 0)) else [] }}"
+    redis_conf_after_lines: "{{ (redis_conf_after.content | b64decode).split('\n') | reject('match', '^user ') | map('trim') | reject('equalto', '') | list if (redis_conf_after is defined and (redis_conf_after.content | default('') | length > 0)) else [] }}"
+  no_log: true
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Reject passwords Kamailio and ACL cannot carry
+  ansible.builtin.assert:
+    that:
+      - redis_password is match('^[A-Za-z0-9._~-]+$')
+    fail_msg: >-
+      redis_password debe usar solo [A-Za-z0-9._~-]: Kamailio lo manda en AUTH
+      y en una URL, y ACL SETUSER lo toma como un argumento.
+  no_log: true
+  when: (redis_password | default('')) | string | length > 0
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Read the ACL password stamp from the previous deploy
+  ansible.builtin.slurp:
+    src: /etc/omnileads/redis_acl_password.sha256
+  register: redis_acl_stamp_file
+  failed_when: false
+  changed_when: false
+  when: (redis_password | default('')) | string | length > 0
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Record whether the ACL password is still rotating
+  ansible.builtin.set_fact:
+    redis_acl_resetpass: >-
+      {{
+        ((redis_acl_stamp_file | default({})).get('content', '') | length > 0)
+        and (
+          ((redis_acl_stamp_file | default({})).get('content', '') | b64decode | trim)
+          == (redis_password | hash('sha256'))
+        )
+      }}
+  no_log: true
+  when: (redis_password | default('')) | string | length > 0
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Check deferred pod restart
+  ansible.builtin.stat:
+    path: /etc/omnileads/redis_restart_pending
+  register: redis_restart_pending_stat
+  tags:
+    - install
+    - upgrade
+    - update
+
+# La clave nueva se suma en caliente. Reiniciar data_stateless ahora cargaría
+# redis.conf solo con esa clave y cortaría a los clientes que el play de
+# cómputo todavía no reinició. El reinicio queda para el deploy siguiente.
+- name: REDIS Defer pod restart while the ACL password rotates
+  ansible.builtin.copy:
+    dest: /etc/omnileads/redis_restart_pending
+    content: "pending\n"
+    mode: "0644"
+  when:
+    - (redis_password | default('')) | string | length > 0
+    - not (redis_acl_resetpass | default(false) | bool)
+    - >-
+      (redis_env_changed | bool)
+      or (redis_quadlet_changed | bool)
+      or (redis_conf_changed | bool)
+      or (redis_restart_pending_stat.stat.exists | default(false) | bool)
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Request pod restart when settings changed and the password is stable
+  ansible.builtin.debug:
+    msg: "Redis reinicia el pod al final del play por un cambio de configuración que no es la clave."
+  changed_when: true
+  notify:
+    - Restart redis service
+    - REDIS Clear deferred pod restart
+  when:
+    - (redis_password | default('')) | string | length == 0 or (redis_acl_resetpass | default(false) | bool)
+    - >-
+      (redis_env_changed | bool)
+      or (redis_quadlet_changed | bool)
+      or (redis_conf_changed | bool)
+      or (redis_restart_pending_stat.stat.exists | default(false) | bool)
+  tags:
+    - install
+    - upgrade
+    - update
 
 - name: REDIS Enable and start service
-  systemd:
+  ansible.builtin.systemd:
     name: redis.service
     state: started
     enabled: yes
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Wait until local server accepts connections
+  ansible.builtin.command:
+    argv:
+      - podman
+      - exec
+      - redis-server
+      - redis-cli
+      - ping
+  register: redis_ping
+  retries: 30
+  delay: 2
+  until: >-
+    redis_ping.rc == 0 and (
+      'PONG' in (redis_ping.stdout | default(''))
+      or 'NOAUTH' in (redis_ping.stdout | default(''))
+      or 'WRONGPASS' in (redis_ping.stdout | default(''))
+      or 'NOAUTH' in (redis_ping.stderr | default(''))
+      or 'WRONGPASS' in (redis_ping.stderr | default(''))
+    )
+  changed_when: false
+  when: (redis_password | default('')) | string | length > 0
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Read the password still loaded in the running container
+  ansible.builtin.command:
+    argv:
+      - podman
+      - exec
+      - redis-server
+      - printenv
+      - REDISCLI_AUTH
+  register: redis_running_auth
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when: (redis_password | default('')) | string | length > 0
+  tags:
+    - install
+    - upgrade
+    - update
+
+# Sello distinto de la clave actual: se suma (>clave) y la anterior sigue
+# valiendo. El play de cómputo reinicia los clientes con la clave nueva.
+# Sello igual: el deploy anterior ya la publicó; resetpass deja solo esa.
+- name: REDIS Align ACL passwords with inventory
+  ansible.builtin.command:
+    argv:
+      - bash
+      - -c
+      - "{{ redis_acl_script }}"
+      - bash
+      - "{{ item }}"
+      - "{{ redis_password }}"
+      - "{{ redis_running_auth.stdout | default('') }}"
+      - "{{ 'resetpass' if (redis_acl_resetpass | bool) else '' }}"
+  vars:
+    redis_acl_script: |
+      set -euo pipefail
+      user="$1"
+      pass="$2"
+      loaded="${3:-}"
+      resetpass="${4:-}"
+      run() {
+        local -a env_arg=()
+        if [ "$#" -gt 0 ]; then
+          env_arg=(-e "REDISCLI_AUTH=$1")
+        else
+          env_arg=(-e REDISCLI_AUTH=)
+        fi
+        local -a acl=(ACL SETUSER "$user" on)
+        if [ -n "$resetpass" ]; then
+          acl+=(resetpass)
+        fi
+        acl+=(">$pass" '~*' '&*' '+@all')
+        podman exec "${env_arg[@]}" redis-server redis-cli --no-auth-warning "${acl[@]}"
+      }
+      ok() { printf '%s\n' "$1" | grep -Eq '^OK[[:space:]]*$'; }
+      if [ -n "$loaded" ]; then
+        if out="$(run "$loaded" 2>&1)" && ok "$out"; then
+          printf '%s\n' "$out"
+          exit 0
+        fi
+      else
+        if out="$(run 2>&1)" && ok "$out"; then
+          printf '%s\n' "$out"
+          exit 0
+        fi
+      fi
+      out="$(run "$pass" 2>&1)" || true
+      printf '%s\n' "$out"
+      ok "$out"
+  loop: "{{ ['default', redis_username | default('omnileads')] | unique }}"
+  loop_control:
+    label: "{{ item }}"
+  no_log: true
+  changed_when: not (redis_acl_resetpass | bool)
+  when: (redis_password | default('')) | string | length > 0
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Remember the ACL password published by this deploy
+  ansible.builtin.copy:
+    dest: /etc/omnileads/redis_acl_password.sha256
+    content: "{{ redis_password | hash('sha256') }}\n"
+    mode: "0600"
+    owner: "{{ usuario }}"
+    group: "{{ usuario }}"
+  no_log: true
+  when: (redis_password | default('')) | string | length > 0
   tags:
     - install
     - upgrade

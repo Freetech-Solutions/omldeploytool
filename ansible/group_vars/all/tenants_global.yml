@@ -31,7 +31,7 @@ certs: selfsigned
 # ssl_cert_file_name: cert.pem
 # key_file_name: key.pem
 
-# --- Your email for notifications 
+# --- Certbot / ACME renewal notices only (NOT Django SMTP, NOT Email channel).
 notification_email: "{{ vault_notification_email }}"
 
 ###################################################################################################
@@ -43,6 +43,9 @@ notification_email: "{{ vault_notification_email }}"
 kamailio_webrtc_auth_eph_key: "{{ vault_kamailio_webrtc_auth_eph_key }}"
 # --- Django SECRET_KEY (sessions, CSRF, signed cookies)
 django_secret_key: "{{ vault_django_secret_key }}"
+# --- Shared secret for internal components (Django, ACD, dialer, websocket-server).
+# --- Sent as header X-OML-INTERNAL-SECRET. Define vault_oml_internal_secret in vault.yml.
+oml_internal_secret: "{{ vault_oml_internal_secret }}"
 
 # --- Session Cookie Age, is the time in seconds that will last 
 # --- the https session when inactivity
@@ -64,20 +67,22 @@ PRESENCE_HEARTBEAT_SWEEP_SEC: 15
 PRESENCE_HEARTBEAT_LOGOUT_RECENT_SEC: 90
 PRESENCE_HEARTBEAT_GUARD_TTL_SEC: 90
 # --- is the attempts a user has to enter an incorrect password in login
-LOGIN_FAILURE_LIMIT: 10 
-# --- SMTP server params, if you want to use your own SMTP, put true and
-# --- uncomment all necesary
+LOGIN_FAILURE_LIMIT: 10
+
+# --- System SMTP (Django EMAIL_*): password reset / app notifications.
+# --- Switch: email_smtp_relay. When true, set the vars below (password via vault).
+# --- Email Pro channel (IMAP/SMTP per mailbox, campaigns) is UI + email_fetch — not here.
+# --- Docs: https://docs.omnileads.net/english/email-setup-pro
 email_smtp_relay: false
-# email_backend:
-# email_default_from:
-# email_host:
-# email_password:
-# email_user:
-# email_port:
+# email_default_from: "noreply@example.com"
+# email_host: smtp.example.com
+# email_user: "noreply@example.com"
+# email_password: "{{ vault_email_password }}"
+# email_port: 587
+# email_use_tls: "True"
+# email_use_ssl: "False"
 # email_ssl_certfile:
-# email_ssl_keyfile:
-# email_use_ssl:
-# email_use_tls:    
+# email_ssl_keyfile: 
 
 #####################################################################################################
 #                                      UWSGI App Server                                             #
@@ -98,9 +103,12 @@ uwsgi_evil_reload_on_rss: 3096
 #                                       POSTGRESQL                                                  #
 #####################################################################################################
 postgres_port: 5432
-postgres_user: omnileads
-postgres_password: "{{ vault_postgres_password }}"
-postgres_database: omnileads
+# postgres_user: nombre viejo; sigue valiendo si un inventario de tenant lo sobreescribe.
+postgres_username: "{{ vault_postgres_user | default('omnileads') }}"
+# vault_postgres_pass: solo [A-Za-z0-9._~-]. Sin espacio, @ : / # ! ? % + =
+# El dialer arma postgresql://usuario:clave@host sin codificar la clave.
+postgres_password: "{{ vault_postgres_pass }}"
+postgres_database: "{{ vault_omlapp_postgres_database | default('omnileads') }}"
 # --- *postgres* or *defaultdb* depend ...
 postgres_maintenance_db: postgres
 postgres_ssl: false
@@ -109,7 +117,7 @@ postgres_utc: false
 # --- in order to split INSERT (RW node) & QUERIES (RO node)
 postgres_ha: false
 # --- Read Only connection host address (in case of RW/RO postgres cluster):
-# postgres_ro_vip: 
+# postgres_ro_vip:
 
 # Postgres performance tuning
 # https://wiki.postgresql.org/wiki/Tuning_Your_PostgreSQL_Server
@@ -153,7 +161,10 @@ bucket_region: us-east-1
 #                                       TTS & STT                                      #
 #####################################################################################################
 
-# openai, gemini, gcp (google cloud STT) or local (faster-whisper)
+# Enable or disable the callrec_transcriber container inside callrec_processor.pod.
+# Set to false (or callrec_transcriptions_engine: none/disabled) to run only callrec_compressor.
+callrec_transcriber_enabled: false
+# openai, gemini, gcp (google cloud STT), local (faster-whisper), or none/disabled
 callrec_transcriptions_engine: local
 # for Gemini STT use the API key from the Google Cloud project
 # for OpenAI STT use the API key from the OpenAI account
@@ -183,7 +194,8 @@ acd_log_level: info
 # voicebot_headers_vars: X-Voicebot-callID: business_id|X-Voicebot-customerID: id_customer|X-Voicebot-CampID: camp_id
 
 # AudioSocket bridge (CES). Off: el proceso hace fail-fast si APP_ID está vacío.
-# Credencial GCP: instances/<tenant>/google_credentials.json (el mismo JSON que STT gcp).
+# Credencial GCP por defecto: instances/<tenant>/google_credentials.json (el mismo JSON que STT gcp).
+# Auth alternativa (bearer / JWT / JSON inline): definir en vault.yml, no en vars.yml en claro.
 audiosocket_enabled: false
 audiosocket_redis_db: 0
 audiosocket_session_ttl_sec: 3600
@@ -191,6 +203,16 @@ voicebot_vendor: ces
 audiosocket_gcp_project_id: ""
 audiosocket_gcp_location: us
 audiosocket_gcp_app_id: ""
+audiosocket_gcp_auth_mode: auto
+audiosocket_gcp_scope: cloud-platform
+audiosocket_gcp_jwt_audience: https://ces.googleapis.com/
+# Base64 de una sola línea (sin comillas). Bearer/token: vault.
+audiosocket_gcp_credentials_json: ""
+audiosocket_gcp_bearer_token: ""
+# Ruta dentro del contenedor; host_file es la ruta en el host para el Volume=.
+audiosocket_gcp_bearer_token_file: ""
+audiosocket_gcp_bearer_token_host_file: ""
+audiosocket_gcp_impersonate_sa: ""
 audiosocket_debug_pii: ""
 # Usuario Django del handoff (login + GESTION_BOT + VoicebotWebhook). Vacío omite el handoff.
 # Definir vault_voicebot_username / vault_voicebot_password en vault.yml, o sobreescribir aquí.
@@ -199,6 +221,14 @@ voicebot_password: "{{ vault_voicebot_password | default('', true) }}"
 #####################################################################################################
 #                                       REDIS                                                       #
 #####################################################################################################
+# Redis ACL (Redis 7). Empty password = no AUTH (open default user).
+# vault_redis_pass: solo [A-Za-z0-9._~-]. Sin espacio, @ : / # ! ? % + =
+# Kamailio lo manda en AUTH y en una URL; ACL SETUSER lo toma como un argumento.
+# default user stays enabled with the same password (Kamailio db_redis = AUTH password only).
+# redis_username is for Python clients (REDIS_USERNAME / ACL user omnileads).
+redis_username: "{{ vault_redis_user | default('omnileads', true) }}"
+redis_password: "{{ vault_redis_pass | default('', true) }}"
+
 # Redis performance tuning
 # https://loadforge.com/guides/enhancing-redis-performance-top-configuration-tweaks-to-accelerate-data-access
 # scale_redis: True
@@ -221,6 +251,9 @@ kamailio_shm_size: 1024
 kamailio_pkg_size: 256
 
 kamailio_certs_location: /etc/kamailio/certs
+# Enable SIP TLS listener :5061 (same cert.pem/key.pem as Nginx/HAProxy).
+# Per-call TLS toward the ITSP still needs X-OML-Transport: tls on the ACD trunk.
+kamailio_tls_enable: false
 
 # --- Kamailio log level
 # --- 0: Error, 1: Warning, 2: Debug
@@ -234,6 +267,13 @@ kamailio_pstn_port: 5060
 #   public:kamailio_pstn_public_port -> host:kamailio_pstn_port
 # (e.g. MikroTik 25060 -> 172.x.x.x:5060). Defaults to kamailio_pstn_port.
 # kamailio_pstn_public_port: 25060
+# Codecs offered to the ITSP via RTPengine (comma-separated).
+# Allowed: PCMA, PCMU (or alaw/ulaw), G723, G722, G729, G729a, speex, GSM, opus.
+# Default PCMA,PCMU. Extra codecs are added; PCMA/PCMU are masked toward ITSP only
+# if omitted from this list (e.g. "GSM" or "G729" alone).
+# Empty = pass through Asterisk SDP unchanged.
+# Override per tenant: kamailio_pstn_codecs: "PCMA,PCMU,G729"
+kamailio_pstn_codecs: "PCMA,g729"
 
 kamailio_webrtc_iface: eth1
 
@@ -353,6 +393,10 @@ google_maps_center: '{ "lat": -31.416668, "lng": -64.183334 }'
 google_api_key: "{{ vault_google_api_key }}"
 google_cloud_projectid: "{{ vault_google_cloud_projectid }}"
 
+#####################################################################################################
+#                                       SECURITY                                                    #
+#####################################################################################################
+
 #------------------------------------- Fail2ban (SSH + Kamailio PSTN + HTTPS) ---------------------------
 # --- Jail sshd en cada host de pods (nftables; ufw/firewalld están desactivados).
 # --- Jail kamailio-pstn en hosts edge/AIO (journald de kamailio_pstn.service + PIKE).
@@ -414,7 +458,34 @@ wazuh_agent_group: omnileads_prod
 # wazuh_registration_password: "{{ vault_wazuh_registration_password }}"
 # wazuh_agent_name: "{{ inventory_hostname }}"
 
-#------------------------------------- Observability ----------------------------------
+# ------------------------------------- NFTABLES ----------------------------------
+# --- Allowlists nftables por servicio. On by default (ansible/docs/security.md).
+# --- Orígenes: omni_ip_lan del inventario (o ansible_host) + bridge Podman
+# --- omnileads + *_nftables_extra_src. ACD suma 127.0.0.1/8.
+# --- Observability: puertos según el tier del host (node/podman siempre;
+# --- postgres/redis/gearman/uwsgi/prometheus/dialer-pacing si ese tier corre).
+# --- Se saltea con oml_devenv: true. Apagar por tenant: instances/<tenant>/vars.yml
+postgres_nftables: true
+postgres_nftables_extra_src: []
+redis_nftables: true
+redis_nftables_extra_src: []
+minio_nftables: true
+minio_nftables_extra_src: []
+gearman_nftables: true
+gearman_nftables_extra_src: []
+observability_nftables: true
+observability_nftables_extra_src: []
+acd_nftables: true
+acd_nftables_extra_src: []
+nginx_nftables: true
+nginx_nftables_extra_src: []
+
+
+
+#####################################################################################################
+#                                       OBSERVABILITY                                               #
+#####################################################################################################
+
 # --- Observability integrations with Loki & Homer
 
 # --- Request by promtail (Loki server):
