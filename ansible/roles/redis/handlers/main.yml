@@ -12,3 +12,12 @@
     - install
     - upgrade
     - update
+
+- name: REDIS Clear deferred pod restart
+  ansible.builtin.file:
+    path: /etc/omnileads/redis_restart_pending
+    state: absent
+  tags:
+    - install
+    - upgrade
+    - update
