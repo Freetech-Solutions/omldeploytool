@@ -1,27 +1,27 @@
 ---
 # --- OMniLeads images WEB
-APP_IMG: docker.io/freetechsolutions/omlapp:20261130-85915684
-NGINX_IMG: docker.io/freetechsolutions/nginx:20261201-272756af
-WS_IMG: docker.io/freetechsolutions/websockets:20261203-b03f15e9
+APP_IMG: docker.io/omnileads/omlapp:20261210-daec6319
+NGINX_IMG: docker.io/omnileads/nginx:20261208-4acea878
+WS_IMG: docker.io/omnileads/websockets:20261210-9d6442ca
 
 # --- OMniLeads images TEL
-ACD_IMG: docker.io/freetechsolutions/acd:20261208-69ab3336
-KAMAILIO_IMG: docker.io/freetechsolutions/kamailio:20261202-9665c4d3
-RTPENGINE_IMG: docker.io/freetechsolutions/rtpengine:20261124-abca31dc
-CALLREC_COMPRESSOR_IMG: docker.io/freetechsolutions/callrec_compressor:20260930-1ada2b56
-CALLREC_TRANSCRIBER_IMG: docker.io/freetechsolutions/callrec_transcriber:20260930-1ada2b56
-FASTAGI_IMG: docker.io/freetechsolutions/fastagi:20261202-60f13897
+ACD_IMG: docker.io/omnileads/acd:20261208-7cc17918
+KAMAILIO_IMG: docker.io/omnileads/kamailio:20261210-bd9c20a6
+RTPENGINE_IMG: docker.io/omnileads/rtpengine:20261208-c08e61a2
+CALLREC_COMPRESSOR_IMG: docker.io/omnileads/callrec_transcriber:20261208-646eec2b
+CALLREC_TRANSCRIBER_IMG: docker.io/omnileads/callrec_transcriber:20261208-646eec2b
+FASTAGI_IMG: docker.io/omnileads/fastagi:20261208-c4cc39a7
 AUDIOSOCKET_IMG: docker.io/omnileads/audiosocket:20261202-7fa7afad
 
 # --- OMniLeads images DIALER
-DIALER_API_IMG: docker.io/freetechsolutions/dialer_api:20261207-9b759909
-DIALER_WORKER_IMG: docker.io/freetechsolutions/dialer_worker:20261207-9b759909
+DIALER_API_IMG: docker.io/omnileads/dialer_api:20261208-84056645
+DIALER_WORKER_IMG: docker.io/omnileads/dialer_worker:20261208-84056645
 
 # --- OMniLeads utilities images
 BACKUP_RESTORE_IMG: docker.io/freetechsolutions/backup_restore:20261111-1cb48093
 
 # --- Backend services common images
-MINIO_IMG: docker.io/freetechsolutions/minio:20260930-83526c54
+MINIO_IMG: docker.io/omnileads/minio:20261014-83526c54
 REDIS_IMG: docker.io/redis:7.2.16-alpine3.21
 POSTGRES_IMG: docker.io/library/postgres:18-trixie
 GEARMAN_IMG: docker.io/artefactual/gearmand:1.1.21.2-alpine
