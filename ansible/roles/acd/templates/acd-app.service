@@ -2,7 +2,7 @@
 Description=OMniLeads ACD (Asterisk) container
 Documentation=https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html
 Wants=network-online.target asterisk_retrieve_conf.service
-After=network-online.target asterisk_retrieve_conf.service
+After=network-online.target asterisk_retrieve_conf.service acd-server.service
 
 [Container]
 ContainerName=acd-app

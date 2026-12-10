@@ -3,7 +3,7 @@ StopWhenUnneeded=false
 Description=OmniLeads Observability Pod 
 
 [Pod]
-Network={{ oml_network }}
+Network={{ oml_network }}.network
 PodmanArgs=--exit-policy=continue
 PublishPort={{ omni_ip_lan }}:{{ prometheus_podman_exporter_port | default(9882) }}:{{ prometheus_podman_exporter_port | default(9882) }}
 {% if oml_runs_omlapp_web | default(false) | bool %}

@@ -9,7 +9,6 @@ ContainerName=oml-wallboard-server
 Image={{ APP_IMG }}
 Pod=enterprise.pod
 EnvironmentFile=/etc/default/django.env
-Environment=GOOGLE_MAPS_CENTER={{ google_maps_center }}
 Label=tier=enterprise
 LogDriver=journald
 PodmanArgs=--cgroups=no-conmon

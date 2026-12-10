@@ -25,13 +25,43 @@
   ansible.builtin.set_fact:
     addons_changed_services: >-
       {{
-        addons_quadlet_units.results | default([])
-        | selectattr('changed', 'equalto', true)
-        | map(attribute='item.name')
-        | map('regex_replace', '$', '.service')
+        (
+          (
+            addons_services | default([])
+            | map(attribute='name')
+            | map('regex_replace', '$', '.service')
+            | list
+            if (
+              ((omlapp_env_file | default({})).changed | default(false))
+              or ((omlapp_workers_django_env_file | default({})).changed | default(false))
+            ) else []
+          )
+          +
+          (
+            addons_quadlet_units.results | default([])
+            | selectattr('changed', 'equalto', true)
+            | map(attribute='item.name')
+            | map('regex_replace', '$', '.service')
+            | list
+          )
+        )
+        | unique
         | list
       }}
   changed_when: false
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: ADDON Notify restart when django.env changed
+  ansible.builtin.debug:
+    msg: "django.env cambió; se programó reinicio de servicios enterprise (addons)."
+  changed_when: true
+  notify: Restart addons services
+  when: >-
+    ((omlapp_env_file | default({})).changed | default(false))
+    or ((omlapp_workers_django_env_file | default({})).changed | default(false))
   tags:
     - install
     - upgrade
@@ -41,7 +71,6 @@
   ansible.builtin.systemd:
     name: "{{ item.name }}.service"
     state: started
-    enabled: true
   loop: "{{ addons_services }}"
   tags:
     - install

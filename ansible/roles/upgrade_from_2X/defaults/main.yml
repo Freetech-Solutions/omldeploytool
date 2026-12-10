@@ -2,6 +2,12 @@
 # Activar en inventory: upgrade_from_2X: true
 upgrade_from_2X: false
 
+# Directorio donde se escriben marcadores idempotentes tras completar fases destructivas
+# (cleanup_systemd / restore_dbs), evitando re-ejecuciones si upgrade_from_2X: true
+# permanece en el inventario. Usar -e upgrade_from_2X_force=true para forzar re-ejecución.
+upgrade_from_2X_marker_dir: /etc/omnileads
+upgrade_from_2X_force: false
+
 # Fase ejecutada por esta invocación del rol (site.yml pasa vars distintas por bloque).
 # Valores: cleanup_systemd | prepare_apt | upgrade_to_debian13 | restore_dbs
 upgrade_from_2X_phase: cleanup_systemd

@@ -82,7 +82,6 @@ data_statefull_pod: data-statefull-server
 data_statefull_pod_systemd_unit: data_statefull-pod.service
 telephony_edge_pod_systemd_unit: telephony_edge-pod.service
 observability_pod_systemd_unit: observability-pod.service
-qa_pod_systemd_unit: qa-pod.service
 acd_pod: acd
 dialer_api_pod: dialer
 web_pod: omlapp
@@ -114,7 +113,6 @@ omlapp_msgs_orchestrator_container_name: omlapp-msgs-orchestrator
 omlapp_email_fetch_container_name: omlapp-email-fetch
 websocket_container_name: websocket-server
 rtpengine_container_name: rtpengine-server
-pstn_qa_container_name: oml-pstn-server
 
 # --- Observability vars
 # Postgres Homer DB
@@ -171,4 +169,3 @@ pods_role_tags:
   - haproxy
   - observability
   - addons
-  - qa

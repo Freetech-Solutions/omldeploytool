@@ -39,6 +39,7 @@
             - unattended-upgrades.service
             - apt-daily.service
             - apt-daily-upgrade.service
+          failed_when: false
 
         - name: UPGRADE_2X Detener timers automáticos de APT durante el upgrade
           ansible.builtin.systemd:
@@ -47,6 +48,7 @@
           loop:
             - apt-daily.timer
             - apt-daily-upgrade.timer
+          failed_when: false
 
         - name: UPGRADE_2X Esperar liberación de locks reales de APT/dpkg
           ansible.builtin.shell: |
@@ -78,7 +80,29 @@
               exit 0
             fi
 
-            echo "Neither fuser nor lsof is available to inspect APT/dpkg locks." >&2
+            if command -v python3 >/dev/null 2>&1; then
+              python3 - "${lock_files[@]}" <<'PY'
+            import fcntl, os, sys
+            for path in sys.argv[1:]:
+                if not os.path.exists(path):
+                    continue
+                try:
+                    fd = os.open(path, os.O_RDWR)
+                except OSError:
+                    continue
+                try:
+                    fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.lockf(fd, fcntl.LOCK_UN)
+                except BlockingIOError:
+                    os.close(fd)
+                    sys.exit(1)
+                os.close(fd)
+            sys.exit(0)
+            PY
+              exit $?
+            fi
+
+            echo "Neither fuser, lsof nor python3 is available to inspect APT/dpkg locks." >&2
             exit 2
           args:
             executable: /bin/bash
@@ -87,7 +111,7 @@
           failed_when: apt_lock_wait.rc == 2
           retries: "{{ apt_lock_wait_retries }}"
           delay: "{{ apt_lock_retry_delay_seconds }}"
-          until: apt_lock_wait.rc == 0
+          until: apt_lock_wait.rc in [0, 2]
 
         - name: UPGRADE_2X Actualizar Bookworm al último point release (Paso 4.2.2)
           ansible.builtin.apt:
@@ -102,6 +126,7 @@
             state: absent
           loop:
             - /etc/apt/sources.list
+            - /etc/apt/sources.list.d/debian.list
             - /etc/apt/sources.list.d/backports.list
 
         - name: UPGRADE_2X Desplegar nuevos repositorios de Trixie en formato deb822 (Paso 4.3.1)
@@ -156,11 +181,35 @@
           loop:
             - apt-daily.timer
             - apt-daily-upgrade.timer
+          failed_when: false
 
     - name: UPGRADE_2X Comprobar si se requiere un reinicio por actualización de Kernel
       ansible.builtin.stat:
         path: /var/run/reboot-required
       register: reboot_required_file
+
+    - name: UPGRADE_2X Comparar kernel en ejecución contra kernel más reciente instalado
+      ansible.builtin.shell: |
+        set -euo pipefail
+        running="$(uname -r)"
+        latest="$(ls -1 /boot/vmlinuz-* 2>/dev/null | sed 's|^/boot/vmlinuz-||' | sort -V | tail -n 1 || true)"
+        if [ -n "$latest" ] && [ "$running" != "$latest" ]; then
+          echo "reboot_needed:${running}->${latest}"
+        else
+          echo "kernel_current:${running}"
+        fi
+      args:
+        executable: /bin/bash
+      register: upgrade_kernel_check
+      changed_when: false
+
+    - name: UPGRADE_2X Determinar si el nodo requiere reinicio tras upgrade a Trixie
+      ansible.builtin.set_fact:
+        upgrade_needs_reboot: >-
+          {{
+            (reboot_required_file.stat.exists | default(false) | bool)
+            or ((upgrade_kernel_check.stdout | default('')) is search('^reboot_needed:'))
+          }}
 
     # Tras el dist-upgrade Bookworm -> Trixie cambian /etc/os-release, base-files y el
     # intérprete Python del sistema (3.11 -> 3.13). El ControlMaster SSH y los facts
@@ -184,8 +233,7 @@
         pre_reboot_delay: 0
         post_reboot_delay: 30
         test_command: whoami
-      when: reboot_required_file.stat.exists
+      when: upgrade_needs_reboot | bool
 
-    - name: UPGRADE_2X Re-gather facts tras reboot a Trixie
+    - name: UPGRADE_2X Re-gather facts completos tras upgrade a Trixie
       ansible.builtin.setup:
-      when: reboot_required_file.stat.exists

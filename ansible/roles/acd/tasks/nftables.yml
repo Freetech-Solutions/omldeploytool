@@ -49,7 +49,7 @@
   vars:
     _nft_lan_json: |
       {% set ns = namespace(cidrs=[]) %}
-      {% for h in groups['all'] | default([]) %}
+      {% for h in oml_tenant_hosts | default(groups['all'] | default([])) %}
       {% set ip = hostvars[h].omni_ip_lan | default(hostvars[h].ansible_host | default('', true), true) | string | trim %}
       {% if ip is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$') %}
       {% set ns.cidrs = ns.cidrs + [ip ~ '/32'] %}
@@ -84,7 +84,7 @@
   vars:
     _nft_edge_json: |
       {% set ns = namespace(cidrs=[]) %}
-      {% for h in ((groups['edge'] | default([])) + (groups['omnileads_aio'] | default([]))) | unique %}
+      {% for h in ((oml_tenant_hosts | default(groups['all'] | default([]))) | intersect(((groups['edge'] | default([])) + (groups['omnileads_aio'] | default([]))) | unique)) %}
       {% set ip = hostvars[h].omni_ip_lan | default(hostvars[h].ansible_host | default('', true), true) | string | trim %}
       {% if ip is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$') %}
       {% set ns.cidrs = ns.cidrs + [ip ~ '/32'] %}

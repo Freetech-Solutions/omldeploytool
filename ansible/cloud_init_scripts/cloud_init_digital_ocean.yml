@@ -24,12 +24,54 @@ users:
     sudo: "ALL=(ALL) NOPASSWD:ALL"
 
 runcmd:
-  - mkdir -p /home/omladmin/.ssh
-  - grep -E 'ssh-(rsa|ed25519)|ecdsa-sha2' /root/.ssh/authorized_keys | sed 's/^.*\(ssh-rsa\|ssh-ed25519\|ecdsa-sha2\)/\1/' > /home/omladmin/.ssh/authorized_keys
-  - chown -R omladmin:omladmin /home/omladmin/.ssh
-  - chmod 700 /home/omladmin/.ssh
-  - chmod 600 /home/omladmin/.ssh/authorized_keys
-  - printf '%s\n' 'PermitRootLogin no' 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/99-omnileads.conf
-  - systemctl reload ssh
+  - visudo -c
+  - |
+    set -eu
+    USER_NAME="omladmin"
+    HOME_DIR="/home/${USER_NAME}"
+    SSH_DIR="${HOME_DIR}/.ssh"
+    AUTH_KEYS="${SSH_DIR}/authorized_keys"
+
+    mkdir -p "${SSH_DIR}"
+    : > "${AUTH_KEYS}.tmp"
+
+    if [ -s /root/.ssh/authorized_keys ]; then
+      awk '
+        /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+        {
+          for (i = 1; i < NF; i++) {
+            if ($i ~ /^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)$/ && $(i+1) ~ /^[A-Za-z0-9+\/]+=*$/) {
+              out = $i
+              for (j = i + 1; j <= NF; j++) out = out " " $j
+              print out
+              break
+            }
+          }
+        }
+      ' /root/.ssh/authorized_keys >> "${AUTH_KEYS}.tmp"
+    fi
+
+    if [ ! -s "${AUTH_KEYS}.tmp" ]; then
+      rm -f "${AUTH_KEYS}.tmp"
+      echo "ERROR: no valid SSH keys found in /root/.ssh/authorized_keys; root SSH stays open" >&2
+      exit 1
+    fi
+
+    sort -u "${AUTH_KEYS}.tmp" > "${AUTH_KEYS}"
+    rm -f "${AUTH_KEYS}.tmp"
+
+    chown -R "${USER_NAME}:${USER_NAME}" "${SSH_DIR}"
+    chmod 700 "${SSH_DIR}"
+    chmod 600 "${AUTH_KEYS}"
+
+    mkdir -p /etc/ssh/sshd_config.d
+    cat > /etc/ssh/sshd_config.d/99-oml-hardening.conf <<'EOF'
+    PasswordAuthentication no
+    PermitRootLogin no
+    PubkeyAuthentication yes
+    EOF
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+    fi
 
 final_message: "OMniLeads cloud-init finished at $(date -R)"

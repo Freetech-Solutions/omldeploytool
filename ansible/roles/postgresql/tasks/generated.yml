@@ -58,17 +58,11 @@
     - upgrade
     - update
 
-# Workaround para race con podman 5.x (Debian Trixie) cuando el handler de prerequisitos
-# reinicia data_statefull-pod ANTES de que exista la unit postgresql.service: el container
-# se une después al pod, pero los PublishPort declarados en el .pod no rearman el portmap
-# hasta el siguiente restart del pod, dejando 5432 inalcanzable en omni_ip_lan.
-# Solo se ejecuta cuando se acaba de (re)generar el Quadlet de postgres, así que es idempotente
-# en corridas posteriores.
-- name: POSTGRESQL Reinit data_statefull pod portmap (workaround podman 5.x)
-  ansible.builtin.systemd:
-    name: "{{ data_statefull_pod_systemd_unit | default('data_statefull-pod.service') }}"
-    state: restarted
-  when: postgresql_quadlet_file.changed
+# RC-2: flushear handlers dentro del rol para reiniciar data_statefull-pod.service
+# una sola vez (sin doble reinicio inline) y garantizar que pg_isready + ALTER ROLE
+# validen el Postgres ya reiniciado antes de ceder el control a site_restore o omlapp.
+- name: POSTGRESQL Apply pending pod restarts before readiness check
+  ansible.builtin.meta: flush_handlers
   tags:
     - install
     - upgrade
@@ -78,7 +72,6 @@
   ansible.builtin.systemd:
     name: postgresql.service
     state: started
-    enabled: yes
   tags:
     - install
     - upgrade
@@ -87,6 +80,12 @@
 # POSTGRES_PASSWORD solo se aplica con el datadir vacío. En un upgrade el rol
 # conserva la clave anterior; sin este ALTER, Django migra con la clave nueva
 # del vault y Postgres la rechaza. El socket local del contenedor no pide clave.
+#
+# pg_isready sin -h usa el socket Unix. En fresh deploy el entrypoint oficial
+# levanta un Postgres temporal (listen_addresses='') solo para init.sql;
+# sin -h devolvería rc=0 antes de que el servidor TCP definitivo esté listo.
+# postgres.conf deja `#port = 5432` comentado: dentro del contenedor siempre
+# escucha en 5432 (el pod publica 5432:5432). No usar {{ postgres_port }}.
 - name: POSTGRESQL Wait until local server accepts connections
   ansible.builtin.command:
     argv:
@@ -94,6 +93,10 @@
       - exec
       - postgresql-server
       - pg_isready
+      - -h
+      - "127.0.0.1"
+      - -p
+      - "5432"
       - -U
       - "{{ postgres_username }}"
       - -d

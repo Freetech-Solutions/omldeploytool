@@ -30,7 +30,6 @@ pods_role_tags_default:
   - haproxy
   - observability
   - addons
-  - qa
 
 # Quadlets .pod: membresía en grupos pod del inventario (topology_normalize -> oml_runs_*).
 # Cada entrada requiere templates/<nombre>.pod.j2 en este rol.

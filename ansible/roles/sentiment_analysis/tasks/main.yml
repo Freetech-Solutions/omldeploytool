@@ -1,3 +1,0 @@
----
-- name: SENTIMENT ANALYSIS Load generated tasks
-  ansible.builtin.import_tasks: generated.yml

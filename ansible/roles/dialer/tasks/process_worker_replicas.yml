@@ -59,3 +59,12 @@
   loop: "{{ range(1, (dialer_process_worker.replicas | int) + 1) | list }}"
   register: dialer_process_worker_instance_symlinks
   when: (dialer_process_worker.replicas | int) > 0
+
+- name: "DIALER | Track Quadlet symlink changes for process_{{ dialer_process_worker.worker_type }}"
+  ansible.builtin.set_fact:
+    dialer_process_worker_replicas_changed: >-
+      {{
+        (dialer_process_worker_replicas_changed | default(false) | bool)
+        or ((dialer_process_worker_removed_instances | default({})).changed | default(false) | bool)
+        or ((dialer_process_worker_instance_symlinks | default({})).changed | default(false) | bool)
+      }}

@@ -1,7 +1,7 @@
 ---
-# Invocado desde site.yml con vars: oml_play_hosts (grupos pod + omnileads_aio).
-# Si se ejecuta solo, usa el patrón completo.
-- name: "OMniLeads site deployment ({{ oml_play_hosts | default('data_statefull:data_stateless:edge:omlapp_web:omlapp_workers:dialer_workers:acd:callrec_processor:omnileads_aio') }})"
+# Invocado desde site.yml con vars: oml_play_hosts y oml_play_layer (data|edge|compute|all).
+# Si se ejecuta solo, usa el patrón completo y oml_play_layer='all'.
+- name: "OMniLeads site deployment ({{ oml_play_hosts | default('data_statefull:data_stateless:edge:omlapp_web:omlapp_workers:dialer_workers:acd:callrec_processor:omnileads_aio') }} | layer={{ oml_play_layer | default('all') }})"
   hosts: "{{ oml_play_hosts | default('data_statefull:data_stateless:edge:omlapp_web:omlapp_workers:dialer_workers:acd:callrec_processor:omnileads_aio') }}"
   gather_facts: true
   gather_subset:
@@ -21,83 +21,135 @@
       tags:
         - always
   roles:
+    # --- Roles base (corren una sola vez por host aunque comparta capas) ---
     - role: upgrade_from_2X
       vars:
         upgrade_from_2X_phase: cleanup_systemd
+      when: not (oml_prerequisitos_done | default(false) | bool)
       tags: [upgrade_from_2X, upgrade, prerequisitos]
     - role: upgrade_from_2X
       vars:
         upgrade_from_2X_phase: prepare_apt
+      when: not (oml_prerequisitos_done | default(false) | bool)
       tags: [upgrade_from_2X, upgrade, prerequisitos]
     - role: upgrade_from_2X
       vars:
         upgrade_from_2X_phase: upgrade_to_debian13
+      when: not (oml_prerequisitos_done | default(false) | bool)
       tags: [upgrade_from_2X, upgrade, upgrade_debian13, prerequisitos]
     - role: prerequisitos
+      when: not (oml_prerequisitos_done | default(false) | bool)
       tags: [install, upgrade, update, prerequisitos]
     - role: fail2ban
-      when: component_fail2ban_enabled | bool
+      when:
+        - component_fail2ban_enabled | bool
+        - not (oml_host_extras_done | default(false) | bool)
       tags: [install, upgrade, update, fail2ban]
     - role: wazuh-agent
-      when: component_wazuh_agent_enabled | bool
+      when:
+        - component_wazuh_agent_enabled | bool
+        - not (oml_host_extras_done | default(false) | bool)
       tags: [install, upgrade, update, wazuh-agent]
     # No poner tags en el rol con lista desde Jinja: Ansible la anida y las tareas fallan con
     # "the field 'tags' should be a list of str/int, but the item '[...]' is a list".
     # Los tags van en cada tarea de roles/pods/tasks/main.yml (tags: "{{ pods_role_tags }}").
     - role: pods
+      when: not (oml_prerequisitos_done | default(false) | bool)
+
+    # --- Capa data ---
     - role: minio
-      when: component_minio_enabled | bool
+      when:
+        - component_minio_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'data']
+        - not (oml_data_layer_done | default(false) | bool)
       tags: [install, upgrade, update, minio, data]
     - role: postgresql
-      when: component_postgresql_enabled | bool
+      when:
+        - component_postgresql_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'data']
+        - not (oml_data_layer_done | default(false) | bool)
       tags: [install, upgrade, update, postgres, data]
-    - role: upgrade_from_2X
-      vars:
-        upgrade_from_2X_phase: restore_dbs
-      when: upgrade_from_2X | default(false) | bool
-      tags: [upgrade_from_2X, upgrade, postgres]
     - role: gearman
-      when: component_gearman_enabled | bool
+      when:
+        - component_gearman_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'data']
+        - not (oml_data_layer_done | default(false) | bool)
       tags: [install, upgrade, update, gearman, data]
     - role: redis
-      when: component_redis_enabled | bool
+      when:
+        - component_redis_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'data']
+        - not (oml_data_layer_done | default(false) | bool)
       tags: [install, upgrade, update, redis, data]
+
+    # --- Capa edge ---
     - role: telephony_edge
-      when: component_telephony_edge_enabled | bool
+      when:
+        - component_telephony_edge_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'edge']
       tags: [install, upgrade, update, telephony-edge, voice]
     - role: haproxy
-      when: component_haproxy_enabled | bool
+      when:
+        - component_haproxy_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'edge']
       tags: [install, upgrade, update, haproxy, edge]
+
+    # --- Capa compute ---
     - role: acd
-      when: component_acd_enabled | bool
+      when:
+        - component_acd_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'compute']
       tags: [install, upgrade, update, acd, voice]
     - role: websockets
-      when: component_websockets_enabled | bool
+      when:
+        - component_websockets_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'compute']
       tags: [install, upgrade, update, websockets, app]
     - role: omlapp
-      when: component_omlapp_enabled | bool
+      when:
+        - component_omlapp_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'compute']
       tags: [install, upgrade, update, omlapp, app]
     - role: omlapp_workers
-      when: component_omlapp_workers_enabled | bool
+      when:
+        - component_omlapp_workers_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'compute']
       tags: [install, upgrade, update, omlapp_workers, omlapp-workers, omlapp, app]
     - role: interaction_processor
-      when: component_interaction_processor_enabled | bool
+      when:
+        - component_interaction_processor_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'compute']
       tags: [install, upgrade, update, interaction_processor, voice]
     - role: dialer
-      when: component_dialer_enabled | bool
+      when:
+        - component_dialer_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'compute']
       tags: [install, upgrade, update, dialer]
     - role: nginx
-      when: component_nginx_enabled | bool
+      when:
+        - component_nginx_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'compute']
       tags: [install, upgrade, update, nginx, app]
     - role: observability_prometheus
-      when: component_observability_prometheus_enabled | bool
+      when:
+        - component_observability_prometheus_enabled | bool
+        - not (oml_host_extras_done | default(false) | bool)
       tags: [install, upgrade, update, observability, app]
     - role: observability_promtail
-      when: component_observability_promtail_enabled | bool
+      when:
+        - component_observability_promtail_enabled | bool
+        - not (oml_host_extras_done | default(false) | bool)
       tags: [install, upgrade, update, observability]
     - role: addons
-      when: component_addons_enabled | bool
+      when:
+        - component_addons_enabled | bool
+        - (oml_play_layer | default('all')) in ['all', 'compute']
       tags: [install, upgrade, update, addons, app]
-    - role: qa
-      when: component_qa_enabled | bool
-      tags: [install, upgrade, update, qa, app]
+  post_tasks:
+    - name: Mark base and data layers completed for this host
+      ansible.builtin.set_fact:
+        oml_prerequisitos_done: true
+        oml_host_extras_done: true
+        oml_data_layer_done: "{{ (oml_data_layer_done | default(false) | bool) or ((oml_play_layer | default('all')) in ['all', 'data']) }}"
+      tags:
+        - always

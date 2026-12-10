@@ -19,6 +19,7 @@ DIALER_WORKER_IMG: docker.io/omnileads/dialer_worker:20261208-84056645
 
 # --- OMniLeads utilities images
 BACKUP_RESTORE_IMG: docker.io/freetechsolutions/backup_restore:20261111-1cb48093
+CERTBOT_IMG: docker.io/omnileads/certbot:240201.01
 
 # --- Backend services common images
 MINIO_IMG: docker.io/omnileads/minio:20261014-83526c54
@@ -39,7 +40,3 @@ UWSGI_EXPORTER_IMG: docker.io/timonwong/uwsgi-exporter:v1.3.0
 PROMETHEUS_PODMAN_EXPORTER_IMG: quay.io/navidys/prometheus-podman-exporter:v1.21.0
 PROMETHEUS_PODMAN_IMG: quay.io/navidys/prometheus-podman-exporter:latest
 PROMTAIL_IMG: docker.io/grafana/promtail:main-9f5f159
-
-# QA images
-PSTN_EMULATOR_IMG: docker.io/omnileads/pstn_emulator:20260827-8f8a14b9
-NGINX_QA_IMG: docker.io/omnileads/omlqa_nginx:20260317-4a8510d1

@@ -2,7 +2,7 @@
 Description=OMniLeads Kamailio-PSTN container
 Documentation=https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html
 Wants=network-online.target
-After=network-online.target
+After=network-online.target{% if not (rtpengine_out | default(false)) %} rtpengine.service{% endif %}
 
 [Container]
 ContainerName=kamailio-pstn-server

@@ -86,7 +86,6 @@
     group: root
     mode: "0644"
   register: observability_prometheus_config
-  notify: Restart observability services
   when: observability_render_prometheus_yml | bool
   tags:
     - install
@@ -101,7 +100,6 @@
     group: root
     mode: "0644"
   register: observability_quadlet_units
-  notify: Restart observability services
   loop: "{{ observability_quadlets }}"
   when: observability_quadlets | length > 0
   tags:
@@ -128,7 +126,6 @@
     group: "{{ usuario }}"
     mode: "0640"
   register: observability_exporter_envs
-  notify: Restart observability services
   loop: "{{ observability_envs }}"
   when: observability_envs | length > 0
   tags:
@@ -221,9 +218,21 @@
   when:
     - observability_quadlets | length > 0
     - >-
-      (observability_quadlet_units is changed)
+      (observability_prometheus_config is defined and observability_prometheus_config is changed)
+      or (observability_quadlet_units is changed)
       or (observability_exporter_envs is changed)
       or (observability_pod_state.stdout | default('') != 'active')
+  tags:
+    - install
+    - upgrade
+    - observability
+
+- name: OBSERVABILITY Restart node exporter when its Quadlet changed
+  ansible.builtin.systemd:
+    name: prometheus_node_exporter.service
+    state: restarted
+  when:
+    - "'prometheus_node_exporter.service' in (observability_changed_services | default([]))"
   tags:
     - install
     - upgrade
@@ -233,7 +242,6 @@
   ansible.builtin.systemd:
     name: "{{ observability_pod_systemd_unit | default('observability-pod.service') }}"
     state: started
-    enabled: true
   when: observability_quadlets | length > 0
   tags:
     - install
@@ -244,7 +252,6 @@
   ansible.builtin.systemd:
     name: "{{ item }}"
     state: started
-    enabled: true
   loop: >-
     {{
       observability_quadlets

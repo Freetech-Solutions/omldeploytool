@@ -8,58 +8,12 @@
 # de hosts que aún no ejecutaron tareas. connection: local evita SSH a cada peer.
 - name: TOPOLOGY Default omni_ip_lan from ansible_host when unset
   ansible.builtin.set_fact:
-    omni_ip_lan: "{{ hostvars[item].omni_ip_lan | default(hostvars[item].ansible_host, true) }}"
+    omni_ip_lan: "{{ (hostvars[item].omni_ip_lan | default('', true)) or (hostvars[item].ansible_host | default(item, true)) }}"
   loop: "{{ groups['all'] | default([]) }}"
   delegate_to: "{{ item }}"
   delegate_facts: true
   connection: local
   run_once: true
-  tags:
-    - always
-
-- name: TOPOLOGY Derive pod membership and layout
-  ansible.builtin.set_fact:
-    oml_is_aio: "{{ 'omnileads_aio' in group_names }}"
-    oml_runs_data_statefull: "{{ ('omnileads_aio' in group_names) or ('data_statefull' in group_names) }}"
-    oml_runs_data_stateless: "{{ ('omnileads_aio' in group_names) or ('data_stateless' in group_names) }}"
-    oml_runs_edge: "{{ ('omnileads_aio' in group_names) or ('edge' in group_names) }}"
-    oml_runs_omlapp_web: "{{ ('omnileads_aio' in group_names) or ('omlapp_web' in group_names) }}"
-    oml_runs_omlapp_workers: "{{ ('omnileads_aio' in group_names) or ('omlapp_workers' in group_names) }}"
-    oml_runs_dialer_workers: "{{ ('omnileads_aio' in group_names) or ('dialer_workers' in group_names) }}"
-    oml_runs_acd: "{{ ('omnileads_aio' in group_names) or ('acd' in group_names) }}"
-    oml_runs_callrec_processor: "{{ ('omnileads_aio' in group_names) or ('callrec_processor' in group_names) }}"
-    oml_layout: >-
-      {% if (groups.get('data_statefull', []) | length > 0)
-          or (groups.get('data_stateless', []) | length > 0)
-          or (groups.get('edge', []) | length > 0)
-          or (groups.get('omlapp_web', []) | length > 0)
-          or (groups.get('omlapp_workers', []) | length > 0)
-          or (groups.get('dialer_workers', []) | length > 0)
-          or (groups.get('acd', []) | length > 0)
-          or (groups.get('callrec_processor', []) | length > 0) %}cluster{% else %}aio{% endif %}
-  tags:
-    - always
-
-- name: TOPOLOGY Derive compatibility flags (roles / dialer / prerequisitos)
-  ansible.builtin.set_fact:
-    oml_is_aio_only: "{{ oml_layout == 'aio' }}"
-    oml_is_compute: >-
-      {{ ('omnileads_aio' in group_names) or ('omlapp_web' in group_names) or ('omlapp_workers' in group_names)
-      or ('dialer_workers' in group_names) or ('acd' in group_names) or ('callrec_processor' in group_names) }}
-    oml_has_omlapp_web: "{{ ('omnileads_aio' in group_names) or ('omlapp_web' in group_names) }}"
-    oml_has_dialer_workers: "{{ ('omnileads_aio' in group_names) or ('dialer_workers' in group_names) }}"
-    oml_is_data: "{{ ('data_statefull' in group_names) or ('data_stateless' in group_names) or ('omnileads_aio' in group_names) }}"
-  tags:
-    - always
-
-# Los flags se fijan en el primer play. Después topology asigna postgres_host y
-# rtpengine_host para el stack propio; si se reevalúa "is defined" en site_restore,
-# un Postgres/RTPengine local queda marcado como externo.
-- name: TOPOLOGY Detect external services
-  ansible.builtin.set_fact:
-    postgres_out: "{{ postgres_out | default(postgres_host is defined) }}"
-    rtpengine_out: "{{ rtpengine_out | default(rtpengine_host is defined) }}"
-    bucket_out: "{{ bucket_out | default(bucket_url is defined) }}"
   tags:
     - always
 
@@ -90,12 +44,95 @@
   tags:
     - always
 
+- name: TOPOLOGY Derive pod membership and layout
+  ansible.builtin.set_fact:
+    oml_is_aio: "{{ 'omnileads_aio' in group_names }}"
+    oml_runs_data_statefull: "{{ ('omnileads_aio' in group_names) or ('data_statefull' in group_names) }}"
+    oml_runs_data_stateless: "{{ ('omnileads_aio' in group_names) or ('data_stateless' in group_names) }}"
+    oml_runs_edge: "{{ ('omnileads_aio' in group_names) or ('edge' in group_names) }}"
+    oml_runs_omlapp_web: "{{ ('omnileads_aio' in group_names) or ('omlapp_web' in group_names) }}"
+    oml_runs_omlapp_workers: "{{ ('omnileads_aio' in group_names) or ('omlapp_workers' in group_names) }}"
+    oml_runs_dialer_workers: "{{ ('omnileads_aio' in group_names) or ('dialer_workers' in group_names) }}"
+    oml_runs_acd: "{{ ('omnileads_aio' in group_names) or ('acd' in group_names) }}"
+    oml_runs_callrec_processor: "{{ ('omnileads_aio' in group_names) or ('callrec_processor' in group_names) }}"
+    oml_tenant_has_edge: "{{ (oml_tenant_hosts | intersect(groups['edge'] | default([]))) | length > 0 }}"
+    oml_layout: >-
+      {%- if ((oml_tenant_hosts | intersect(groups.get('data_statefull', []))) | length > 0)
+          or ((oml_tenant_hosts | intersect(groups.get('data_stateless', []))) | length > 0)
+          or ((oml_tenant_hosts | intersect(groups.get('edge', []))) | length > 0)
+          or ((oml_tenant_hosts | intersect(groups.get('omlapp_web', []))) | length > 0)
+          or ((oml_tenant_hosts | intersect(groups.get('omlapp_workers', []))) | length > 0)
+          or ((oml_tenant_hosts | intersect(groups.get('dialer_workers', []))) | length > 0)
+          or ((oml_tenant_hosts | intersect(groups.get('acd', []))) | length > 0)
+          or ((oml_tenant_hosts | intersect(groups.get('callrec_processor', []))) | length > 0) -%}cluster{%- else -%}aio{%- endif -%}
+  tags:
+    - always
+
+- name: TOPOLOGY Derive compatibility flags (roles / dialer / prerequisitos)
+  ansible.builtin.set_fact:
+    oml_is_aio_only: "{{ oml_layout == 'aio' }}"
+    oml_is_compute: >-
+      {{ ('omnileads_aio' in group_names) or ('omlapp_web' in group_names) or ('omlapp_workers' in group_names)
+      or ('dialer_workers' in group_names) or ('acd' in group_names) or ('callrec_processor' in group_names) }}
+    oml_has_omlapp_web: "{{ ('omnileads_aio' in group_names) or ('omlapp_web' in group_names) }}"
+    oml_has_dialer_workers: "{{ ('omnileads_aio' in group_names) or ('dialer_workers' in group_names) }}"
+    oml_is_data: "{{ ('data_statefull' in group_names) or ('data_stateless' in group_names) or ('omnileads_aio' in group_names) }}"
+  tags:
+    - always
+
+# Los flags se fijan en el primer play. Después topology asigna postgres_host y
+# rtpengine_host para el stack propio; si se reevalúa "is defined" en site_restore,
+# un Postgres/RTPengine local queda marcado como externo.
+- name: TOPOLOGY Detect external services
+  ansible.builtin.set_fact:
+    postgres_out: "{{ postgres_out | default(postgres_host is defined) }}"
+    rtpengine_out: "{{ rtpengine_out | default(rtpengine_host is defined) }}"
+    bucket_out: "{{ bucket_out | default(bucket_url is defined) }}"
+  tags:
+    - always
+
+# RC-5: única fuente de verdad del nodo ejecutor de operaciones DB/backup/restore/bootstrap/QA
+# del tenant. Solo un host del tenant corre esas tareas (evita pg_dump/DROP/CREATE/inicializar
+# en paralelo). Preferencia: omlapp_web, luego omnileads_aio. Sin candidatos -> inventory_hostname.
+- name: TOPOLOGY Resolve primary web host per tenant
+  vars:
+    _tenant_web_candidates: >-
+      {{
+        (
+          (oml_tenant_hosts | intersect(groups['omlapp_web'] | default([])))
+          + (oml_tenant_hosts | intersect(groups['omnileads_aio'] | default([])))
+        ) | unique | list
+      }}
+    _tenant_edge_candidates: >-
+      {{
+        (oml_tenant_hosts | intersect(groups['edge'] | default([]))) | unique | list
+      }}
+  ansible.builtin.set_fact:
+    oml_primary_web_host: >-
+      {{
+        (_tenant_web_candidates | first)
+        if (_tenant_web_candidates | length > 0)
+        else inventory_hostname
+      }}
+    oml_certbot_host: >-
+      {{
+        (_tenant_edge_candidates | first)
+        if (_tenant_edge_candidates | length > 0)
+        else (
+          (_tenant_web_candidates | first)
+          if (_tenant_web_candidates | length > 0)
+          else inventory_hostname
+        )
+      }}
+  tags:
+    - always
+
 - name: TOPOLOGY Normalize base connectivity values (aio)
   ansible.builtin.set_fact:
     data_host: "{{ data_host | default(omni_ip_lan) }}"
     edge_host: "{{ edge_host | default(omni_ip_lan) }}"
     aio_host: "{{ aio_host | default(omni_ip_lan) }}"
-    omni_ip_wan: "{{ omni_ip_wan | default(nat_ip_addr | default(ansible_host)) }}"
+    omni_ip_wan: "{{ omni_ip_wan | default(nat_ip_addr | default(ansible_host | default(inventory_hostname), true), true) }}"
     oml_cluster_statefull_ip: "{{ omni_ip_lan }}"
     oml_cluster_stateless_ip: "{{ omni_ip_lan }}"
   when: oml_layout == 'aio'
@@ -118,7 +155,7 @@
     data_host: "{{ data_host | default(hostvars[statefull_peers | first].omni_ip_lan if statefull_peers | length > 0 else omni_ip_lan) }}"
     edge_host: "{{ edge_host | default(hostvars[edge_peers | first].omni_ip_lan if edge_peers | length > 0 else omni_ip_lan) }}"
     aio_host: "{{ aio_host | default(hostvars[compute_peers | first].omni_ip_lan if compute_peers | length > 0 else omni_ip_lan) }}"
-    omni_ip_wan: "{{ omni_ip_wan | default(nat_ip_addr | default(ansible_host)) }}"
+    omni_ip_wan: "{{ omni_ip_wan | default(nat_ip_addr | default(ansible_host | default(inventory_hostname), true), true) }}"
     oml_cluster_statefull_ip: "{{ hostvars[statefull_peers | first].omni_ip_lan if statefull_peers | length > 0 else '' }}"
     oml_cluster_stateless_ip: "{{ hostvars[stateless_peers | first].omni_ip_lan if stateless_peers | length > 0 else '' }}"
   when: oml_layout == 'cluster'
@@ -143,45 +180,45 @@
 - name: TOPOLOGY Normalize service endpoints
   ansible.builtin.set_fact:
     postgres_host: >-
-      {% if postgres_host is defined %}
+      {%- if postgres_host is defined -%}
       {{ postgres_host | trim }}
-      {% elif oml_is_aio_only %}
-      {{ omni_ip_lan }}
-      {% elif (oml_cluster_statefull_ip | default('') | length) > 0 %}
-      {{ oml_cluster_statefull_ip }}
-      {% else %}
-      {{ data_host }}
-      {% endif %}
+      {%- elif oml_is_aio_only -%}
+      {{ omni_ip_lan | trim }}
+      {%- elif (oml_cluster_statefull_ip | default('') | length) > 0 -%}
+      {{ oml_cluster_statefull_ip | trim }}
+      {%- else -%}
+      {{ data_host | trim }}
+      {%- endif -%}
     bucket_host: >-
       {%- if bucket_url is defined -%}
-      {{ bucket_url }}
+      {{ bucket_url | trim }}
       {%- elif oml_is_aio_only -%}
-      http://{{ omni_ip_lan }}:9000
+      http://{{ omni_ip_lan | trim }}:9000
       {%- elif (oml_cluster_statefull_ip | default('') | length) > 0 -%}
-      http://{{ oml_cluster_statefull_ip }}:9000
+      http://{{ oml_cluster_statefull_ip | trim }}:9000
       {%- else -%}
-      http://{{ data_host }}:9000
+      http://{{ data_host | trim }}:9000
       {%- endif -%}
     redis_host: >-
-      {% if redis_host is defined %}
+      {%- if redis_host is defined -%}
       {{ redis_host | trim }}
-      {% elif oml_is_aio_only %}
-      {{ omni_ip_lan }}
-      {% elif (oml_cluster_stateless_ip | default('') | length) > 0 %}
-      {{ oml_cluster_stateless_ip }}
-      {% else %}
-      {{ data_host }}
-      {% endif %}
+      {%- elif oml_is_aio_only -%}
+      {{ omni_ip_lan | trim }}
+      {%- elif (oml_cluster_stateless_ip | default('') | length) > 0 -%}
+      {{ oml_cluster_stateless_ip | trim }}
+      {%- else -%}
+      {{ data_host | trim }}
+      {%- endif -%}
     gearman_host: >-
-      {% if gearman_host is defined %}
-      {{ gearman_host }}
-      {% elif oml_is_aio_only %}
-      {{ omni_ip_lan }}
-      {% elif (oml_cluster_stateless_ip | default('') | length) > 0 %}
-      {{ oml_cluster_stateless_ip }}
-      {% else %}
-      {{ data_host }}
-      {% endif %}
+      {%- if gearman_host is defined -%}
+      {{ gearman_host | trim }}
+      {%- elif oml_is_aio_only -%}
+      {{ omni_ip_lan | trim }}
+      {%- elif (oml_cluster_stateless_ip | default('') | length) > 0 -%}
+      {{ oml_cluster_stateless_ip | trim }}
+      {%- else -%}
+      {{ data_host | trim }}
+      {%- endif -%}
     kamailio_host: "{{ kamailio_host | default(omni_ip_lan if oml_is_aio_only else edge_host) }}"
     acd_host: >-
       {{
@@ -368,8 +405,8 @@
     - DIALER_API_IMG
     - DIALER_WORKER_IMG
     - BACKUP_RESTORE_IMG
-    - PSTN_EMULATOR_IMG
-    - NGINX_QA_IMG
+    - CERTBOT_IMG
+    - MINIO_IMG
 
 - name: TOPOLOGY Compute component switches
   ansible.builtin.set_fact:
@@ -395,7 +432,7 @@
           (oml_runs_dialer_workers | bool)
           or (
             (oml_runs_omlapp_web | bool)
-            and ((groups['dialer_workers'] | default([])) | length > 0)
+            and ((oml_tenant_hosts | intersect(groups['dialer_workers'] | default([]))) | length > 0)
           )
         )
         and (dialer_engine | default('') == 'omnidialer')
@@ -405,10 +442,14 @@
     component_observability_prometheus_enabled: >-
       {{
         oml_runs_omlapp_web or oml_runs_omlapp_workers or oml_runs_acd
-        or oml_runs_data_statefull or oml_runs_edge or oml_runs_dialer_workers
-        or oml_runs_callrec_processor
+        or oml_runs_data_statefull or oml_runs_data_stateless or oml_runs_edge
+        or oml_runs_dialer_workers or oml_runs_callrec_processor
       }}
-    component_observability_promtail_enabled: "{{ loki_url is defined or (oml_observability_deploy | default(false) | bool) }}"
+    component_observability_promtail_enabled: >-
+      {{
+        ((loki_url | default('', true) | string | trim | length) > 0)
+        or (oml_observability_deploy | default(false) | bool)
+      }}
     # Wazuh agent: on by default when wazuh_manager is set; inventory can set wazuh: false.
     # Dedicated --action=wazuh-agent still includes the role (assert clarifies missing manager).
     component_wazuh_agent_enabled: >-
@@ -435,6 +476,5 @@
         (oml_runs_omlapp_web | bool)
         and ((APP_IMG | default('') | regex_search('-enterprise$')) is not none)
       }}
-    component_qa_enabled: "{{ qa_env is defined }}"
   tags:
     - always

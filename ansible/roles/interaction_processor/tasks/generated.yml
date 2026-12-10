@@ -156,7 +156,6 @@
   systemd:
     name: "{{ item }}"
     state: started
-    enabled: yes
   loop: >-
     {{
       ['callrec_compressor.service']
@@ -165,3 +164,4 @@
   tags:
     - install
     - upgrade
+    - update

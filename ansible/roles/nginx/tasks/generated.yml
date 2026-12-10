@@ -6,7 +6,7 @@
     mode: "0640"
     owner: "{{ usuario }}"
     group: "{{ usuario }}"
-  notify: Restart nginx service
+  register: nginx_env_files
   loop:
     - nginx.env
     # - nginx_certbot.env
@@ -30,19 +30,22 @@
     src: nginx.container
     dest: /etc/containers/systemd/nginx.container
     mode: "0644"
-  notify: Restart nginx service
+  register: nginx_quadlet_unit
   tags:
     - install
     - upgrade
     - update
 
-- name: NGINX Restart nginx when TLS cert or key changed
+# RC-8: un único restart inline cuando cambia env, Quadlet o cert/key TLS (sin doble reinicio vía handler).
+- name: NGINX Restart nginx when env, Quadlet or TLS cert/key changed
   ansible.builtin.systemd:
     name: nginx.service
     state: restarted
     daemon_reload: yes
   when: >-
-    (prerequisitos_ssl_cert_changed | default(false) | bool)
+    (nginx_env_files is changed)
+    or (nginx_quadlet_unit is changed)
+    or (prerequisitos_ssl_cert_changed | default(false) | bool)
     or (prerequisitos_ssl_key_changed | default(false) | bool)
   tags:
     - install
@@ -53,7 +56,6 @@
   systemd:
     name: nginx.service
     state: started
-    enabled: yes
     daemon_reload: yes
   tags:
     - install

@@ -24,7 +24,7 @@ users:
 
 runcmd:
   - |
-    set -euo pipefail
+    set -eu
     if ! command -v sudo >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
       export DEBIAN_FRONTEND=noninteractive
       apt-get update
@@ -33,7 +33,7 @@ runcmd:
     usermod -aG sudo omladmin
   - visudo -c
   - |
-    set -euo pipefail
+    set -eu
     USER_NAME="omladmin"
     HOME_DIR="/home/${USER_NAME}"
     SSH_DIR="${HOME_DIR}/.ssh"
@@ -49,14 +49,25 @@ runcmd:
       /home/linuxuser/.ssh/authorized_keys
     do
       if [ -s "${SRC}" ]; then
-        awk '/ssh-rsa|ssh-ed25519|ecdsa-sha2|sk-ssh-ed25519|sk-ecdsa-sha2/{print}' "${SRC}" \
-          | sed -E 's/^.*(ssh-rsa|ssh-ed25519|ecdsa-sha2[^ ]*|sk-ssh-ed25519[^ ]*|sk-ecdsa-sha2[^ ]*)/\1/' \
-          >> "${AUTH_KEYS}.tmp"
+        awk '
+          /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+          {
+            for (i = 1; i < NF; i++) {
+              if ($i ~ /^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)$/ && $(i+1) ~ /^[A-Za-z0-9+\/]+=*$/) {
+                out = $i
+                for (j = i + 1; j <= NF; j++) out = out " " $j
+                print out
+                break
+              }
+            }
+          }
+        ' "${SRC}" >> "${AUTH_KEYS}.tmp"
       fi
     done
 
     if [ ! -s "${AUTH_KEYS}.tmp" ]; then
-      echo "ERROR: no SSH keys found in root or linuxuser; root SSH stays open" >&2
+      rm -f "${AUTH_KEYS}.tmp"
+      echo "ERROR: no valid SSH keys found in root or linuxuser; root SSH stays open" >&2
       exit 1
     fi
     sort -u "${AUTH_KEYS}.tmp" > "${AUTH_KEYS}"

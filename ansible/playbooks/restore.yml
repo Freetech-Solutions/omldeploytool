@@ -1,2 +1,2 @@
 ---
-- import_playbook: ../components/backup_restore/restore.yml
+- import_playbook: site_restore.yml

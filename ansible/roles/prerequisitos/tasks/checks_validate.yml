@@ -358,7 +358,7 @@
                or oml_runs_acd | default(false)
                or oml_runs_callrec_processor | default(false))
               and ('edge' not in group_names)
-              and (groups['edge'] | default([]) | length == 0)
+              and (not (oml_tenant_has_edge | default((groups['edge'] | default([]) | length) > 0) | bool))
               and (kamailio_pstn_host is not defined) else [])
         + (['ansible_become / ansible_become_method (escalamiento de privilegios)']
            if (ansible_user | default('')) != 'root'

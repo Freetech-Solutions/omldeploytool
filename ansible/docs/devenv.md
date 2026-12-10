@@ -47,7 +47,6 @@ Si falta el inventario, `deploy.sh` muestra los `cp` exactos.
 | `telephony_edge` / `acd` | `Network=host` | Bridge `omnileads` + `PublishPort` SIP/RTP |
 | `acd_nodes` | `127.0.0.1:5070` (host net) | `{{ omni_ip_lan }}:5070` (pods distintos en bridge) |
 | HAProxy | Solo grupo `edge` | Off en AIO puro |
-| QA PSTN | Opcional (`qa_env`) | Activado en vars de ejemplo |
 
 Producción **no** se ve afectada: todas las ramas Jinja usan `oml_devenv | default(false)`.
 

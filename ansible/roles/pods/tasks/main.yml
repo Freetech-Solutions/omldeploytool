@@ -14,7 +14,6 @@
           (['acd'] if (oml_runs_acd | default(false) | bool) else []) +
           (['callrec_processor'] if (oml_runs_callrec_processor | default(false) | bool) else []) +
           (['enterprise'] if (component_addons_enabled | default(false) | bool) else []) +
-          (['qa'] if (component_qa_enabled | default(false) | bool) else []) +
           (
             ['observability']
             if (
@@ -66,7 +65,6 @@
   ansible.builtin.systemd:
     name: "{{ item }}-pod.service"
     state: started
-    enabled: true
   loop: "{{ pods_quadlets }}"
   loop_control:
     label: "{{ item }}"
@@ -83,22 +81,36 @@
     pod="{{ item }}"
     pod_unit="${pod}-pod.service"
 
+    # Detener solo unidades concretas (omitir plantillas desnudas *@.container)
+    # y registrar por stdout cuáles estaban activas para volver a levantarlas
+    # tras recrear el pod (evita dejar contenedores hermanos apagados en --tags parciales).
     for cf in /etc/containers/systemd/*.container; do
       [[ -f "$cf" ]] || continue
+      base="$(basename "$cf")"
+      [[ "$base" == *@.container ]] && continue
       if grep -q "Pod=${pod}.pod" "$cf" 2>/dev/null; then
-        unit="$(basename "$cf" .container).service"
-        systemctl stop "$unit" 2>/dev/null || true
+        unit="${base%.container}.service"
+        if systemctl is-active --quiet "$unit" 2>/dev/null; then
+          echo "$unit"
+        fi
+        systemctl stop "$unit" >/dev/null 2>&1 || true
       fi
     done
 
-    systemctl stop "$pod_unit" 2>/dev/null || true
-    podman pod stop "$pod" 2>/dev/null || true
-    podman pod rm -f "$pod" 2>/dev/null || true
+    systemctl stop "$pod_unit" >/dev/null 2>&1 || true
+    # Quadlet sin PodName= nombra el pod "systemd-<item>"; limpiamos ambos nombres por seguridad.
+    for pname in "systemd-${pod}" "${pod}"; do
+      if podman pod exists "$pname" 2>/dev/null; then
+        podman pod stop "$pname" >/dev/null 2>&1 || true
+        podman pod rm -f "$pname" >/dev/null 2>&1 || true
+      fi
+    done
   args:
     executable: /bin/bash
   loop: "{{ pods_quadlets_changed | default([]) }}"
   loop_control:
     label: "{{ item }}"
+  register: pods_changed_teardown
   when: (pods_quadlets_changed | default([]) | length) > 0
   changed_when: true
   tags: "{{ pods_role_tags | default(pods_role_tags_default) }}"
@@ -113,7 +125,6 @@
   ansible.builtin.systemd:
     name: "{{ item }}-pod.service"
     state: started
-    enabled: true
   loop: "{{ pods_quadlets_changed | default([]) }}"
   loop_control:
     label: "{{ item }}"
@@ -147,4 +158,24 @@
   when:
     - pods_changed_start.results is defined
     - pods_changed_start.results | selectattr('failed', 'defined') | selectattr('failed') | list | length > 0
+  tags: "{{ pods_role_tags | default(pods_role_tags_default) }}"
+
+- name: MAIN Restart container services that were active before pod teardown
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+  loop: >-
+    {{
+      pods_changed_teardown.results | default([])
+      | selectattr('stdout_lines', 'defined')
+      | map(attribute='stdout_lines')
+      | flatten
+      | map('trim')
+      | reject('equalto', '')
+      | unique
+      | list
+    }}
+  when:
+    - (pods_quadlets_changed | default([]) | length) > 0
+    - pods_changed_teardown.results is defined
   tags: "{{ pods_role_tags | default(pods_role_tags_default) }}"

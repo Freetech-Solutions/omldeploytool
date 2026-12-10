@@ -231,7 +231,6 @@
   ansible.builtin.systemd:
     name: haproxy.service
     state: started
-    enabled: true
     daemon_reload: true
   tags:
     - install

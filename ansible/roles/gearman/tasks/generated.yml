@@ -42,11 +42,29 @@
     - update
   when: force_image_pull | bool or gearman_image_cache.rc != 0
 
+# RC-2: flushear handlers dentro del rol para que data_stateless-pod.service no se
+# reinicie al final del play debajo de servicios ya activos.
+- name: JOB SERVER Apply pending pod restarts before readiness check
+  ansible.builtin.meta: flush_handlers
+  tags:
+    - install
+    - upgrade
+    - update
+
 - name: JOB SERVER Enable and start service
   systemd:
     name: gearman.service
     state: started
-    enabled: yes
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: JOB SERVER Wait until local Gearman accepts connections
+  ansible.builtin.wait_for:
+    host: "127.0.0.1"
+    port: "{{ gearman_port | default(4730) | int }}"
+    timeout: 60
   tags:
     - install
     - upgrade

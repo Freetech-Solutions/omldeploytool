@@ -190,9 +190,20 @@
           )
         )
       }}
+    # Detecta rotación/activación/vaciado de REDISCLI_AUTH (antes filtrado en
+    # redis_env_*_lines). Se usa para programar el restart diferido en fase 1
+    # y para reiniciar inmediatamente al vaciar redis_password (P1 -> "").
+    redis_auth_changed: >-
+      {{
+        (redis_env_before is defined)
+        and ((redis_env_before.content | default('')) | length > 0)
+        and (redis_env_auth_before_lines != redis_env_auth_after_lines)
+      }}
   vars:
     redis_env_before_lines: "{{ (redis_env_before.content | b64decode).split('\n') | reject('match', '^REDISCLI_') | map('trim') | reject('equalto', '') | list if (redis_env_before is defined and (redis_env_before.content | default('') | length > 0)) else [] }}"
     redis_env_after_lines: "{{ (redis_env_after.content | b64decode).split('\n') | reject('match', '^REDISCLI_') | map('trim') | reject('equalto', '') | list if (redis_env_after is defined and (redis_env_after.content | default('') | length > 0)) else [] }}"
+    redis_env_auth_before_lines: "{{ (redis_env_before.content | b64decode).split('\n') | select('match', '^REDISCLI_') | map('trim') | list if (redis_env_before is defined and (redis_env_before.content | default('') | length > 0)) else [] }}"
+    redis_env_auth_after_lines: "{{ (redis_env_after.content | b64decode).split('\n') | select('match', '^REDISCLI_') | map('trim') | list if (redis_env_after is defined and (redis_env_after.content | default('') | length > 0)) else [] }}"
     redis_quadlet_before_lines: "{{ (redis_quadlet_before.content | b64decode).split('\n') | map('trim') | reject('in', ['Volume=/etc/omnileads/redis.conf:/usr/local/etc/redis/redis.conf:ro', 'Exec=redis-server /usr/local/etc/redis/redis.conf']) | reject('equalto', '') | list if (redis_quadlet_before is defined and (redis_quadlet_before.content | default('') | length > 0)) else [] }}"
     redis_quadlet_after_lines: "{{ (redis_quadlet_after.content | b64decode).split('\n') | map('trim') | reject('in', ['Volume=/etc/omnileads/redis.conf:/usr/local/etc/redis/redis.conf:ro', 'Exec=redis-server /usr/local/etc/redis/redis.conf']) | reject('equalto', '') | list if (redis_quadlet_after is defined and (redis_quadlet_after.content | default('') | length > 0)) else [] }}"
     redis_conf_before_lines: "{{ (redis_conf_before.content | b64decode).split('\n') | reject('match', '^user ') | map('trim') | reject('equalto', '') | list if (redis_conf_before is defined and (redis_conf_before.content | default('') | length > 0)) else [] }}"
@@ -239,6 +250,18 @@
           == (redis_password | hash('sha256'))
         )
       }}
+    # Señal compartida con otros roles en data_stateless.pod (p. ej. gearman)
+    # para que difieran el reinicio del pod mientras conviven P1 y P2 en RAM.
+    redis_acl_rotation_in_progress: >-
+      {{
+        not (
+          ((redis_acl_stamp_file | default({})).get('content', '') | length > 0)
+          and (
+            ((redis_acl_stamp_file | default({})).get('content', '') | b64decode | trim)
+            == (redis_password | hash('sha256'))
+          )
+        )
+      }}
   no_log: true
   when: (redis_password | default('')) | string | length > 0
   tags:
@@ -270,6 +293,7 @@
       (redis_env_changed | bool)
       or (redis_quadlet_changed | bool)
       or (redis_conf_changed | bool)
+      or (redis_auth_changed | bool)
       or (redis_restart_pending_stat.stat.exists | default(false) | bool)
   tags:
     - install
@@ -278,7 +302,7 @@
 
 - name: REDIS Request pod restart when settings changed and the password is stable
   ansible.builtin.debug:
-    msg: "Redis reinicia el pod al final del play por un cambio de configuración que no es la clave."
+    msg: "Redis reinicia el pod antes del chequeo de readiness por cambio de configuración o estabilización de clave."
   changed_when: true
   notify:
     - Restart redis service
@@ -289,7 +313,17 @@
       (redis_env_changed | bool)
       or (redis_quadlet_changed | bool)
       or (redis_conf_changed | bool)
+      or (redis_auth_changed | bool)
       or (redis_restart_pending_stat.stat.exists | default(false) | bool)
+  tags:
+    - install
+    - upgrade
+    - update
+
+# RC-2: flushear handlers dentro del rol para que data_stateless-pod.service quede
+# reiniciado y ready (PONG) antes de ceder el control a otros roles/plays.
+- name: REDIS Apply pending pod restarts before readiness check
+  ansible.builtin.meta: flush_handlers
   tags:
     - install
     - upgrade
@@ -299,12 +333,12 @@
   ansible.builtin.systemd:
     name: redis.service
     state: started
-    enabled: yes
   tags:
     - install
     - upgrade
     - update
 
+# RC-10: validar PONG siempre (con o sin redis_password).
 - name: REDIS Wait until local server accepts connections
   ansible.builtin.command:
     argv:
@@ -325,7 +359,6 @@
       or 'WRONGPASS' in (redis_ping.stderr | default(''))
     )
   changed_when: false
-  when: (redis_password | default('')) | string | length > 0
   tags:
     - install
     - upgrade
@@ -419,6 +452,36 @@
     group: "{{ usuario }}"
   no_log: true
   when: (redis_password | default('')) | string | length > 0
+  tags:
+    - install
+    - upgrade
+    - update
+
+# Autocuración: si la clave ya está estabilizada (resetpass) pero el contenedor
+# todavía tiene un REDISCLI_AUTH viejo en memoria (p. ej. rotación previa a este fix),
+# reiniciar el pod al final del play para recargar redis.env y evitar WRONGPASS en la siguiente rotación.
+- name: REDIS Request pod restart if running container still holds stale REDISCLI_AUTH
+  ansible.builtin.debug:
+    msg: "Redis reinicia el pod al final del play para sincronizar REDISCLI_AUTH en el contenedor."
+  changed_when: true
+  no_log: true
+  notify:
+    - Restart redis service
+    - REDIS Clear deferred pod restart
+  when:
+    - (redis_password | default('')) | string | length > 0
+    - redis_acl_resetpass | default(false) | bool
+    - (redis_running_auth.stdout | default('')) != (redis_password | string)
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: REDIS Clear ACL password stamp when redis_password is empty
+  ansible.builtin.file:
+    path: /etc/omnileads/redis_acl_password.sha256
+    state: absent
+  when: (redis_password | default('')) | string | length == 0
   tags:
     - install
     - upgrade

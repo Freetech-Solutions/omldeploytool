@@ -1,98 +1,118 @@
 ---
-
-- name: Set list of legacy systemd units to remove
-  ansible.builtin.set_fact:
-    legacy_systemd_units:
-      - ami.service
-      - asterisk.service
-      - asterisk_retrieve_conf.service
-      - background_dialer_tasks.service
-      - background_tasks.service
-      - bulk_messages.service
-      - call_logger.service
-      - daphne.service
-      - dialer_asterisk.service
-      - dialer_dialplan.service
-      - dialer_flask.service
-      - dialer_incidence_rules.service
-      - dialer_listener.service
-      - dialer_manage_campaign.service
-      - dialer_process_campaign@.service
-      - dialer_process_contact@.service
-      - dialer_process_event@.service
-      - dialer_render_template.service
-      - dialer_scheduler.service
-      - dialer_channel_audit.service
-      - dialer_send_reports.service
-      - fastagi.service
-      - gearman.service
-      - interaction_processor.service
-      - kamailio.service
-      - postgres.service
-      - postgresql.service
-      - prometheus.service
-      - prometheus_gearman.service
-      - prometheus_node_exporter.service
-      - prometheus_podman_exporter.service
-      - prometheus_postgres.service
-      - prometheus_redis.service
-      - prometheus_uwsgi.service
-      - minio.service
-      - nginx.service
-      - nginx_certbot.service
-      - omlcron.service
-      - omnileads.service
-      - redis.service
-      - rtpengine.service
-      - wallboard_listener.service
-      - wallboard_worker.service
-      - websockets.service
-      - whatsapp.service
+- name: UPGRADE_2X Check idempotent cleanup_systemd marker
+  ansible.builtin.stat:
+    path: "{{ upgrade_from_2X_marker_dir | default('/etc/omnileads') }}/.upgraded_from_2x_cleanup"
+  register: _upgrade_2x_cleanup_marker
   tags:
     - upgrade
     - upgrade_from_2X
 
-- name: Stop legacy systemd services if running (non-templated)
-  ansible.builtin.systemd:
-    name: "{{ item }}"
-    state: stopped
-  loop: "{{ legacy_systemd_units | reject('search', '@') | list }}"
-  failed_when: false
+- name: UPGRADE_2X Skip cleanup_systemd (already completed on this host)
+  ansible.builtin.debug:
+    msg: >-
+      cleanup_systemd ya fue completado anteriormente en {{ inventory_hostname }}
+      (marcador {{ upgrade_from_2X_marker_dir | default('/etc/omnileads') }}/.upgraded_from_2x_cleanup).
+      Se omite para no detener servicios 3.0 activos. Defina upgrade_from_2X_force=true para forzar.
+  when:
+    - _upgrade_2x_cleanup_marker.stat.exists
+    - not (upgrade_from_2X_force | default(false) | bool)
   tags:
     - upgrade
     - upgrade_from_2X
 
-- name: Stop legacy systemd templated services if running
-  ansible.builtin.shell: "systemctl stop '{{ item | regex_replace('\\.service$', '') }}*' 2>/dev/null || true"
-  loop: "{{ legacy_systemd_units | select('search', '@') | list }}"
-  changed_when: false
-  failed_when: false
+- name: UPGRADE_2X Stop, disable and remove legacy 2.X systemd units
+  when: (not _upgrade_2x_cleanup_marker.stat.exists) or (upgrade_from_2X_force | default(false) | bool)
   tags:
     - upgrade
     - upgrade_from_2X
+  block:
+    - name: Set list of legacy systemd units to remove
+      ansible.builtin.set_fact:
+        legacy_systemd_units:
+          - ami.service
+          - asterisk.service
+          - asterisk_retrieve_conf.service
+          - background_dialer_tasks.service
+          - background_tasks.service
+          - bulk_messages.service
+          - call_logger.service
+          - daphne.service
+          - dialer_asterisk.service
+          - dialer_dialplan.service
+          - dialer_flask.service
+          - dialer_incidence_rules.service
+          - dialer_listener.service
+          - dialer_manage_campaign.service
+          - dialer_process_campaign@.service
+          - dialer_process_contact@.service
+          - dialer_process_event@.service
+          - dialer_render_template.service
+          - dialer_scheduler.service
+          - dialer_channel_audit.service
+          - dialer_send_reports.service
+          - fastagi.service
+          - gearman.service
+          - interaction_processor.service
+          - kamailio.service
+          - postgres.service
+          - postgresql.service
+          - prometheus.service
+          - prometheus_gearman.service
+          - prometheus_node_exporter.service
+          - prometheus_podman_exporter.service
+          - prometheus_postgres.service
+          - prometheus_redis.service
+          - prometheus_uwsgi.service
+          - minio.service
+          - nginx.service
+          - nginx_certbot.service
+          - omlcron.service
+          - omnileads.service
+          - redis.service
+          - rtpengine.service
+          - wallboard_listener.service
+          - wallboard_worker.service
+          - websockets.service
+          - whatsapp.service
 
-- name: Disable legacy systemd services if enabled (non-templated)
-  ansible.builtin.systemd:
-    name: "{{ item }}"
-    enabled: false
-  loop: "{{ legacy_systemd_units | reject('search', '@') | list }}"
-  failed_when: false
-  tags:
-    - upgrade
-    - upgrade_from_2X
+    - name: Stop legacy systemd services if running (non-templated)
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+      loop: "{{ legacy_systemd_units | reject('search', '@') | list }}"
+      failed_when: false
 
-- name: Remove legacy systemd unit files if present
-  ansible.builtin.file:
-    path: "/etc/systemd/system/{{ item }}"
-    state: absent
-  loop: "{{ legacy_systemd_units }}"
-  tags:
-    - upgrade
-    - upgrade_from_2X
+    - name: Stop legacy systemd templated services if running
+      ansible.builtin.shell: "systemctl stop '{{ item | regex_replace('\\.service$', '') }}*' 2>/dev/null || true"
+      loop: "{{ legacy_systemd_units | select('search', '@') | list }}"
+      changed_when: false
+      failed_when: false
 
-- name: Reload systemd after removing legacy unit files
-  ansible.builtin.systemd:
-    daemon_reload: true
-  tags:
-    - upgrade
-    - upgrade_from_2X
+    - name: Disable legacy systemd services if enabled (non-templated)
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: false
+      loop: "{{ legacy_systemd_units | reject('search', '@') | list }}"
+      failed_when: false
+
+    - name: Remove legacy systemd unit files if present
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ item }}"
+        state: absent
+      loop: "{{ legacy_systemd_units }}"
+
+    - name: Reload systemd after removing legacy unit files
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: UPGRADE_2X Ensure marker directory exists
+      ansible.builtin.file:
+        path: "{{ upgrade_from_2X_marker_dir | default('/etc/omnileads') }}"
+        state: directory
+        mode: '0755'
+
+    - name: UPGRADE_2X Write idempotent cleanup_systemd marker
+      ansible.builtin.copy:
+        dest: "{{ upgrade_from_2X_marker_dir | default('/etc/omnileads') }}/.upgraded_from_2x_cleanup"
+        content: "cleanup_systemd completed at {{ ansible_date_time.iso8601 | default('unknown') }}\n"
+        mode: '0644'

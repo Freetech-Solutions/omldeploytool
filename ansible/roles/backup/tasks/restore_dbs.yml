@@ -1,9 +1,56 @@
 ---
-- name: RESTORE Run only on compute hosts when backup_filename is set
+- name: RESTORE Check idempotent upgrade_from_2X restore marker
+  ansible.builtin.stat:
+    path: "{{ upgrade_from_2X_marker_dir | default('/etc/omnileads') }}/.upgraded_from_2x_restore"
+  register: _upgrade_2x_restore_marker
   when:
+    - upgrade_from_2X | default(false) | bool
     - (group_names | intersect(backup_target_host_groups)) | length > 0
+    - inventory_hostname == (oml_primary_web_host | default(inventory_hostname))
     - backup_filename is defined
     - (backup_filename | length) > 0
+  tags:
+    - install
+    - upgrade
+    - upgrade_from_2X
+    - postgres
+    - restore
+
+- name: RESTORE Skip drop/restore (upgrade_from_2X already completed)
+  ansible.builtin.debug:
+    msg: >-
+      El restore de upgrade_from_2X ya fue completado anteriormente en {{ inventory_hostname }}
+      (marcador {{ upgrade_from_2X_marker_dir | default('/etc/omnileads') }}/.upgraded_from_2x_restore).
+      Se omite para evitar borrar la DB de producción. Defina upgrade_from_2X_force=true para forzar.
+  when:
+    - upgrade_from_2X | default(false) | bool
+    - _upgrade_2x_restore_marker.stat.exists | default(false)
+    - not (upgrade_from_2X_force | default(false) | bool)
+  tags:
+    - install
+    - upgrade
+    - upgrade_from_2X
+    - postgres
+    - restore
+
+- name: RESTORE Run only on compute hosts when backup_filename is set
+  # RC-5: un solo host por tenant ejecuta DROP DATABASE + restore (evita carreras en omlapp_web).
+  # El fallback a inventory_hostname cubre ejecuciones standalone sin topology_normalize.
+  when:
+    - (group_names | intersect(backup_target_host_groups)) | length > 0
+    - inventory_hostname == (oml_primary_web_host | default(inventory_hostname))
+    - backup_filename is defined
+    - (backup_filename | length) > 0
+    - >-
+      (not (upgrade_from_2X | default(false) | bool))
+      or (not (_upgrade_2x_restore_marker.stat.exists | default(false)))
+      or (upgrade_from_2X_force | default(false) | bool)
+  tags:
+    - install
+    - upgrade
+    - upgrade_from_2X
+    - postgres
+    - restore
   block:
     - name: RESTORE Assert variables requeridas
       ansible.builtin.assert:
@@ -45,59 +92,165 @@
         owner: "{{ usuario }}"
         group: "{{ usuario }}"
 
+    # postgresql_db usa el Python del host (psycopg2). El preflight S3, pg_isready
+    # (con postgres_out) y el restore corren con podman. En cluster ninguno de los dos
+    # está instalado todavía en omlapp_web cuando corre site_restore.yml.
+    - name: RESTORE Install psycopg2 and podman (Debian)
+      ansible.builtin.apt:
+        name:
+          - python3-psycopg2
+          - podman
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 300
+      when: ansible_os_family == "Debian"
+
+    - name: RESTORE Install psycopg2 and podman (Rocky/Alma)
+      ansible.builtin.dnf:
+        name:
+          - python3-psycopg2
+          - podman
+        state: present
+      when: ansible_facts['distribution'] in ["Rocky", "AlmaLinux"]
+
+    # En cluster con registry privado, site_restore corre en omlapp_web antes que
+    # prerequisitos; autenticar antes de pull/restore evita borrar la DB y luego fallar.
+    - name: RESTORE Podman login to private container registry
+      containers.podman.podman_login:
+        registry: "{{ container_registry_url }}"
+        username: "{{ container_registry_user }}"
+        password: "{{ container_registry_password }}"
+        authfile: /etc/containers/auth.json
+      become: true
+      no_log: true
+      when:
+        - (container_registry_user | default('') | string | length) > 0
+        - (container_registry_password | default('') | string | length) > 0
+        - (container_registry_url | default('') | string | length) > 0
+
+    - name: RESTORE Ensure Podman registry authfile permissions
+      ansible.builtin.file:
+        path: /etc/containers/auth.json
+        owner: root
+        group: root
+        mode: '0600'
+      become: true
+      when:
+        - (container_registry_user | default('') | string | length) > 0
+        - (container_registry_password | default('') | string | length) > 0
+
+    - name: RESTORE Pull BACKUP_RESTORE_IMG before destructive operations
+      ansible.builtin.command:
+        argv:
+          - podman
+          - pull
+          - "{{ BACKUP_RESTORE_IMG }}"
+      changed_when: false
+
+    # postgres_database (default omnileads) siempre se restaura. omnidialer es opcional.
+    - name: RESTORE Definir lista base de bases a restaurar ({{ postgres_database }})
+      ansible.builtin.set_fact:
+        oml_restore_db_list:
+          - name: "{{ postgres_database }}"
+            backup_file: "{{ backup_filename }}"
+
+    - name: RESTORE Agregar omnidialer a la lista si backup_filename_OMD está definido
+      ansible.builtin.set_fact:
+        oml_restore_db_list: >-
+          {{
+            oml_restore_db_list
+            + [{'name': 'omnidialer', 'backup_file': backup_filename_OMD}]
+          }}
+      when:
+        - backup_filename_OMD is defined
+        - (backup_filename_OMD | default('') | length) > 0
+
+    - name: RESTORE Informar omisión de restore omnidialer
+      ansible.builtin.debug:
+        msg: >-
+          backup_filename_OMD no fue definido en el inventario; se omite el restore de la
+          base omnidialer.
+      when:
+        - (backup_filename_OMD is not defined) or ((backup_filename_OMD | default('') | length) == 0)
+
+    # Preflight S3: verificar existencia y legibilidad de todos los dumps antes de
+    # detener servicios o ejecutar DROP DATABASE ... WITH (FORCE).
+    - name: RESTORE Verify dump object exists in S3 before dropping databases
+      ansible.builtin.command:
+        argv:
+          - podman
+          - run
+          - --rm
+          - --network=host
+          - --env-file
+          - /etc/default/backup.env
+          - -e
+          - "BACKUP_FILENAME={{ item.backup_file }}"
+          - "{{ BACKUP_RESTORE_IMG }}"
+          - python
+          - -c
+          - >-
+            import os, restore;
+            s3 = restore.build_s3_client();
+            bucket = os.environ["S3_BUCKET_NAME"];
+            key = restore._normalize_backup_key(os.environ["BACKUP_FILENAME"]);
+            s3.head_object(Bucket=bucket, Key=key)
+      loop: "{{ oml_restore_db_list }}"
+      loop_control:
+        label: "{{ item.name }} ({{ item.backup_file }})"
+      changed_when: false
+
+    - name: RESTORE Resolver nodo data_statefull del tenant actual
+      ansible.builtin.set_fact:
+        oml_restore_data_statefull_host: >-
+          {{
+            (
+              (oml_tenant_hosts | default([inventory_hostname]) | intersect(groups['data_statefull'] | default([])))
+              | first
+            ) | default(inventory_hostname, true)
+          }}
+
     # postgresql.container declara Pod=data_statefull.pod; MinIO también. El restore debe correr
     # cuando el pod ya está desplegado (roles/pods). Esto refuerza el orden si se usan
-    # tags parciales y cubre AIO vs cluster (delegación al nodo data_statefull).
+    # tags parciales y cubre AIO vs cluster (delegación al nodo data_statefull del tenant).
     - name: RESTORE Asegurar pod data_statefull activo en este host (AIO)
       ansible.builtin.systemd:
         name: "{{ data_statefull_pod_systemd_unit | default('data_statefull-pod.service') }}"
         state: started
-        enabled: true
         daemon_reload: true
       when:
         - not postgres_out | bool
         - "'omnileads_aio' in group_names"
         - oml_is_aio_only | default(false) | bool
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
 
     - name: "RESTORE Asegurar pod data_statefull activo en nodo de datos (cluster)"
       ansible.builtin.systemd:
         name: "{{ data_statefull_pod_systemd_unit | default('data_statefull-pod.service') }}"
         state: started
-        enabled: true
         daemon_reload: true
-      delegate_to: "{{ (groups['data_statefull'] | default([])) | first }}"
+      delegate_to: "{{ oml_restore_data_statefull_host }}"
       when:
         - not postgres_out | bool
         - (group_names | intersect(['omnileads_aio', 'omlapp_web'])) | length > 0
         - not (oml_is_aio_only | default(true) | bool)
-        - groups['data_statefull'] | default([]) | length > 0
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
+        - (oml_tenant_hosts | default([inventory_hostname]) | intersect(groups['data_statefull'] | default([]))) | length > 0
 
     - name: RESTORE Resolver host PostgreSQL
       ansible.builtin.set_fact:
         oml_restore_postgres_host: >-
           {{ (omni_ip_lan | trim) if (oml_is_aio_only | default(false) | bool) else (postgres_host | trim) }}
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
 
-    - name: RESTORE Esperar readiness de PostgreSQL con pg_isready
+    # Usa pg_isready dentro de BACKUP_RESTORE_IMG (postgresql18-client) para no depender
+    # de postgresql-client instalado en el host (ausente en Debian por defecto).
+    - name: RESTORE Esperar readiness de PostgreSQL con pg_isready (externo)
       ansible.builtin.command:
         argv:
+          - podman
+          - run
+          - --rm
+          - --network=host
+          - "{{ BACKUP_RESTORE_IMG }}"
           - pg_isready
           - -h
           - "{{ oml_restore_postgres_host }}"
@@ -112,106 +265,55 @@
       delay: 4
       until: oml_restore_pg_isready.rc == 0
       when: postgres_out | bool
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
 
-    - name: RESTORE Esperar a que PostgreSQL abra el puerto local (pod interno)
-      ansible.builtin.wait_for:
-        host: "{{ oml_restore_postgres_host }}"
-        port: "{{ postgres_port | int }}"
-        connect_timeout: 5
-        sleep: 2
-        delay: 5
-        timeout: 240
-        msg: "PostgreSQL no acepto conexiones en {{ oml_restore_postgres_host }}:{{ postgres_port }} dentro del timeout."
+    # RC-10: usar pg_isready -h 127.0.0.1 dentro del contenedor en el nodo data_statefull
+    # del tenant (en vez de wait_for TCP) para no competir contra initdb/recovery.
+    - name: RESTORE Esperar readiness de PostgreSQL con pg_isready (pod interno)
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgresql-server
+          - pg_isready
+          - -h
+          - "127.0.0.1"
+          - -p
+          - "5432"
+          - -U
+          - "{{ postgres_username }}"
+          - -d
+          - "{{ postgres_maintenance_db }}"
+      delegate_to: "{{ oml_restore_data_statefull_host }}"
+      register: oml_restore_pg_isready_internal
+      changed_when: false
+      failed_when: false
+      retries: 60
+      delay: 2
+      until: oml_restore_pg_isready_internal.rc == 0
       when: not postgres_out | bool
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
 
-    # postgres_database (default omnileads) siempre se restaura. omnidialer es opcional.
-    - name: RESTORE Definir lista base de bases a restaurar ({{ postgres_database }})
-      ansible.builtin.set_fact:
-        oml_restore_db_list:
-          - name: "{{ postgres_database }}"
-            backup_file: "{{ backup_filename }}"
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
-
-    - name: RESTORE Agregar omnidialer a la lista si backup_filename_OMD está definido
-      ansible.builtin.set_fact:
-        oml_restore_db_list: >-
-          {{
-            oml_restore_db_list
-            + [{'name': 'omnidialer', 'backup_file': backup_filename_OMD}]
-          }}
-      when:
-        - backup_filename_OMD is defined
-        - (backup_filename_OMD | default('') | length) > 0
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
-
-    - name: RESTORE Informar omisión de restore omnidialer
-      ansible.builtin.debug:
-        msg: >-
-          backup_filename_OMD no fue definido en el inventario; se omite el restore de la
-          base omnidialer.
-      when:
-        - (backup_filename_OMD is not defined) or ((backup_filename_OMD | default('') | length) == 0)
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
-
-    # postgresql_db usa el Python del host (psycopg2). El dump corre con
-    # podman. En cluster ninguno de los dos está instalado todavía en omlapp_web.
-    - name: RESTORE Install psycopg2 and podman (Debian)
-      ansible.builtin.apt:
-        name:
-          - python3-psycopg2
-          - podman
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
-        lock_timeout: 300
-      when: ansible_os_family == "Debian"
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
-
-    - name: RESTORE Install psycopg2 and podman (Rocky/Alma)
-      ansible.builtin.dnf:
-        name:
-          - python3-psycopg2
-          - podman
-        state: present
-      when: ansible_facts['distribution'] in ["Rocky", "AlmaLinux"]
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
+    # Detener servicios consumidores locales si existen y están activos antes de
+    # dropear las bases (no falla en fresh install donde las unidades no existen).
+    - name: RESTORE Stop local PostgreSQL consumer services if active
+      ansible.builtin.shell: |
+        set -eu
+        if systemctl is-active --quiet "{{ item }}"; then
+          systemctl stop "{{ item }}"
+          echo "stopped"
+        fi
+      loop:
+        - omnileads.service
+        - daphne.service
+        - call_logger.service
+        - dialer_api.service
+        - dialer_scheduler.service
+        - dialer_manage_campaign.service
+        - dialer_incidence_rules.service
+        - acd-fastagi.service
+        - callrec_compressor.service
+        - callrec_transcriber.service
+      register: oml_restore_stop_services
+      changed_when: "'stopped' in oml_restore_stop_services.stdout"
 
     - name: RESTORE Eliminar base {{ item.name }} (si existe)
       postgresql_db:
@@ -226,12 +328,6 @@
       loop: "{{ oml_restore_db_list }}"
       loop_control:
         label: "{{ item.name }}"
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
 
     - name: RESTORE Crear base vacía {{ item.name }}
       postgresql_db:
@@ -245,12 +341,6 @@
       loop: "{{ oml_restore_db_list }}"
       loop_control:
         label: "{{ item.name }}"
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
 
     - name: RESTORE Restaurar dump en {{ item.name }} desde S3
       ansible.builtin.command:
@@ -279,9 +369,17 @@
         label: "{{ item.name }}"
       register: oml_restore_runs
       changed_when: true
-      tags:
-        - install
-        - upgrade
-        - upgrade_from_2X
-        - postgres
-        - restore
+
+    - name: RESTORE Ensure upgrade_from_2X marker directory exists
+      ansible.builtin.file:
+        path: "{{ upgrade_from_2X_marker_dir | default('/etc/omnileads') }}"
+        state: directory
+        mode: '0755'
+      when: upgrade_from_2X | default(false) | bool
+
+    - name: RESTORE Write idempotent upgrade_from_2X restore marker
+      ansible.builtin.copy:
+        dest: "{{ upgrade_from_2X_marker_dir | default('/etc/omnileads') }}/.upgraded_from_2x_restore"
+        content: "restore_dbs completed at {{ ansible_date_time.iso8601 | default('unknown') }}\n"
+        mode: '0644'
+      when: upgrade_from_2X | default(false) | bool

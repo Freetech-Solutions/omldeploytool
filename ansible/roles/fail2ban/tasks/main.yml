@@ -63,7 +63,7 @@
       {{
         (['127.0.0.1/8', '::1']
          + (
-             groups['all'] | default([])
+             oml_tenant_hosts | default(groups['all'] | default([]))
              | map('extract', hostvars)
              | selectattr('omni_ip_lan', 'defined')
              | map(attribute='omni_ip_lan')
@@ -101,7 +101,7 @@
       {{
         (fail2ban_nginx_https | default(true) | bool)
         and (oml_runs_omlapp_web | default(false) | bool)
-        and ((groups['edge'] | default([]) | length) == 0)
+        and (not (oml_tenant_has_edge | default((groups['edge'] | default([]) | length) > 0) | bool))
       }}
     # HAProxy HTTPS: cluster edge hosts that terminate public TLS.
     fail2ban_deploy_haproxy_https: >-
@@ -168,6 +168,25 @@
     mode: '0644'
   notify: restart fail2ban
   when: fail2ban_deploy_kamailio_pike | bool
+
+- name: FAIL2BAN Ensure action.d directory exists
+  ansible.builtin.file:
+    path: /etc/fail2ban/action.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: fail2ban_deploy_nginx_https | bool
+
+- name: FAIL2BAN Deploy nftables prerouting action (Podman PublishPort DNAT)
+  ansible.builtin.template:
+    src: nftables-prerouting.conf.j2
+    dest: "{{ fail2ban_action_nftables_prerouting }}"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart fail2ban
+  when: fail2ban_deploy_nginx_https | bool
 
 - name: FAIL2BAN Deploy nginx HTTPS filter
   ansible.builtin.template:

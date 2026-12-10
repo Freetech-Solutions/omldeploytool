@@ -59,3 +59,10 @@
     - role: redis
       when: component_redis_enabled | bool
       tags: [install, upgrade, update, redis, data]
+  post_tasks:
+    - name: Mark AIO pre-restore base and data layers completed
+      ansible.builtin.set_fact:
+        oml_prerequisitos_done: true
+        oml_data_layer_done: true
+      tags:
+        - always

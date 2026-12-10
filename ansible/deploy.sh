@@ -53,7 +53,7 @@ Primary actions (playbooks/site.yml unless noted):
   install, upgrade, update
   prerequisitos
   voice, telephony-edge, acd, interaction_processor
-  omlapp, omlapp-workers, nginx, websockets, dialer, qa, addons
+  omlapp, omlapp-workers, nginx, websockets, dialer, addons
   observability
   wazuh-agent
   fail2ban
@@ -406,7 +406,7 @@ case "$oml_action" in
       --tags "backup,always" \
       "${common_extra_vars[@]}" || rc=$?
     ;;
-  install|upgrade|update|voice|telephony-edge|acd|interaction_processor|omlapp|nginx|websockets|dialer|qa|addons|postgres|redis|minio|gearman|haproxy|edge|data)
+  install|upgrade|update|voice|telephony-edge|acd|interaction_processor|omlapp|nginx|websockets|dialer|addons|postgres|redis|minio|gearman|haproxy|edge|data)
     run_playbook "$ANSIBLE_DIR/playbooks/site.yml" \
       --tags "$oml_action" \
       "${common_extra_vars[@]}" || rc=$?

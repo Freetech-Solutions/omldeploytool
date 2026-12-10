@@ -48,7 +48,6 @@
   ansible.builtin.systemd:
     name: minio.service
     state: started
-    enabled: yes
   tags:
     - install
     - upgrade
@@ -109,7 +108,7 @@
 
     set +e
     podman run --rm --entrypoint /usr/bin/mc -v "$MC_HOME:/root/.mc" --network=host {{ minio_mc_container_image }} \
-      ls MINIO/omnileads >/dev/null 2>&1
+      ls {{ ('MINIO/' ~ (bucket_name | default('omnileads', true))) | quote }} >/dev/null 2>&1
     bucket_rc=$?
 
     podman run --rm --entrypoint /usr/bin/mc -v "$MC_HOME:/root/.mc" --network=host {{ minio_mc_container_image }} \
@@ -153,7 +152,7 @@
     fi
 
     podman run --rm --entrypoint /usr/bin/mc -v "$MC_HOME:/root/.mc" --network=host {{ minio_mc_container_image }} \
-      mb MINIO/omnileads || true
+      mb {{ ('MINIO/' ~ (bucket_name | default('omnileads', true))) | quote }} || true
     podman run --rm --entrypoint /usr/bin/mc -v "$MC_HOME:/root/.mc" --network=host {{ minio_mc_container_image }} \
       admin user add MINIO {{ bucket_access_key | quote }} {{ bucket_secret_key | quote }} || true
     podman run --rm --entrypoint /usr/bin/mc -v "$MC_HOME:/root/.mc" --network=host {{ minio_mc_container_image }} \

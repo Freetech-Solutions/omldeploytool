@@ -1,27 +1,30 @@
 #cloud-config
-# OMniLeads — bootstrap Ansible admin en Debian 13 (Trixie) netinstall / bare metal
+# OMniLeads - bootstrap Ansible admin on Debian 13 (Trixie) netinstall / bare metal
+# Keep this file ASCII-only. cloud-init on Debian 13 rejects bytes above 0x7f.
 #
-# Uso (NoCloud — típico en netinstall / VM / bare metal):
-#   1. Durante o justo después del install, asegurate de tener cloud-init:
+# Usage (NoCloud - typical on netinstall / VM / bare metal):
+#   1. During or right after install, make sure cloud-init is installed:
 #        apt install -y cloud-init
-#   2. Semilla NoCloud (elige una):
-#        a) Volumen/ISO con etiqueta CIDATA y archivos:
-#             user-data  ← este archivo
-#             meta-data  ← ver ejemplo al final
-#        b) En el sistema ya instalado:
+#   2. NoCloud seed (choose one):
+#        a) Volume/ISO labeled CIDATA with files:
+#             user-data  <- this file
+#             meta-data  <- see example at the end
+#        b) On an already installed system:
 #             mkdir -p /var/lib/cloud/seed/nocloud
-#             cp este-archivo /var/lib/cloud/seed/nocloud/user-data
+#             cp this-file /var/lib/cloud/seed/nocloud/user-data
 #             printf 'instance-id: oml-debian13\nlocal-hostname: oml\n' \
 #               > /var/lib/cloud/seed/nocloud/meta-data
 #             cloud-init clean --logs --seed
 #             reboot
-#   3. Reemplazá el placeholder de ssh_authorized_keys por tu llave pública
-#      del deployer (obligatorio: no hay panel que inyecte keys como en DO/Vultr).
+#   3. Uncomment ssh_authorized_keys below and paste your deployer public key
+#      (or leave a valid key in /root/.ssh/authorized_keys from the installer).
 #
-# Tras el primer boot: ssh omladmin@<IP>
+# After first boot: ssh omladmin@<IP>
 
+# disable_root must stay false. true does not set PermitRootLogin no; it prefixes
+# root's authorized_keys with a forced command that refuses the shell.
 ssh_pwauth: false
-disable_root: true
+disable_root: false
 
 package_update: true
 package_upgrade: false
@@ -38,46 +41,56 @@ users:
     shell: /bin/bash
     lock_passwd: true
     groups: [sudo]
-    sudo: ALL=(ALL) NOPASSWD:ALL
-    # Obligatorio en netinstall: pegá aquí la(s) llave(s) pública(s) del deployer.
-    ssh_authorized_keys:
-      - ssh-ed25519 AAAA...REEMPLAZAR_CON_TU_LLAVE_PUBLICA... deployer@workstation
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    # Required on netinstall if the installer did not place a key in /root/.ssh/authorized_keys:
+    # ssh_authorized_keys:
+    #   - ssh-ed25519 AAAA...YOUR_PUBLIC_KEY... deployer@workstation
 
 runcmd:
   - visudo -c
   - |
-    set -euo pipefail
+    set -eu
     USER_NAME="omladmin"
     HOME_DIR="/home/${USER_NAME}"
     SSH_DIR="${HOME_DIR}/.ssh"
     AUTH_KEYS="${SSH_DIR}/authorized_keys"
 
     mkdir -p "${SSH_DIR}"
-    touch "${AUTH_KEYS}"
+    : > "${AUTH_KEYS}.tmp"
 
-    # Si el installer dejó llaves en root (opción "SSH key" / late_command), las unimos.
-    if [ -s /root/.ssh/authorized_keys ]; then
-      awk '/ssh-rsa|ssh-ed25519|ecdsa-sha2|sk-ssh-ed25519|sk-ecdsa-sha2/{print}' \
-        /root/.ssh/authorized_keys \
-        | sed -E 's/^.*(ssh-rsa|ssh-ed25519|ecdsa-sha2[^ ]*|sk-ssh-ed25519[^ ]*|sk-ecdsa-sha2[^ ]*)/\1/' \
-        >> "${AUTH_KEYS}"
-    fi
+    for SRC in "${AUTH_KEYS}" /root/.ssh/authorized_keys; do
+      if [ -s "${SRC}" ]; then
+        awk '
+          /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+          {
+            for (i = 1; i < NF; i++) {
+              if ($i ~ /^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)$/ && $(i+1) ~ /^[A-Za-z0-9+\/]+=*$/) {
+                out = $i
+                for (j = i + 1; j <= NF; j++) out = out " " $j
+                print out
+                break
+              }
+            }
+          }
+        ' "${SRC}" >> "${AUTH_KEYS}.tmp"
+      fi
+    done
 
-    # Deduplicar; fallar si no queda ninguna llave (evita lockout con disable_root)
-    if [ -s "${AUTH_KEYS}" ]; then
-      sort -u "${AUTH_KEYS}" -o "${AUTH_KEYS}"
-    fi
-    if [ ! -s "${AUTH_KEYS}" ]; then
-      echo "ERROR: no hay SSH keys en omladmin ni en /root/.ssh/authorized_keys" >&2
-      echo "Editá ssh_authorized_keys en el user-data antes de aplicar cloud-init." >&2
+    if [ ! -s "${AUTH_KEYS}.tmp" ]; then
+      rm -f "${AUTH_KEYS}.tmp"
+      echo "ERROR: no valid SSH keys found in omladmin or /root/.ssh/authorized_keys; root SSH stays open" >&2
+      echo "Add a real public key under ssh_authorized_keys before applying cloud-init." >&2
       exit 1
     fi
+
+    sort -u "${AUTH_KEYS}.tmp" > "${AUTH_KEYS}"
+    rm -f "${AUTH_KEYS}.tmp"
 
     chown -R "${USER_NAME}:${USER_NAME}" "${SSH_DIR}"
     chmod 700 "${SSH_DIR}"
     chmod 600 "${AUTH_KEYS}"
 
-    # Refuerzo SSH (Debian: unidad systemd "ssh")
+    # SSH hardening (Debian: systemd unit "ssh")
     mkdir -p /etc/ssh/sshd_config.d
     cat > /etc/ssh/sshd_config.d/99-oml-hardening.conf <<'EOF'
     PasswordAuthentication no
@@ -87,8 +100,8 @@ runcmd:
     systemctl enable --now ssh 2>/dev/null || systemctl enable --now sshd 2>/dev/null || true
     systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
 
-final_message: "OMniLeads Debian 13 netinstall cloud-init finalizado. Conectar: ssh omladmin@<IP>"
+final_message: "OMniLeads Debian 13 netinstall cloud-init finished. Connect: ssh omladmin@<IP>"
 
-# --- meta-data de ejemplo (archivo aparte, NoCloud) ---
+# --- meta-data example (separate file, NoCloud) ---
 # instance-id: oml-debian13
 # local-hostname: oml

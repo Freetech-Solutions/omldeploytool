@@ -50,14 +50,6 @@ devenv_build_images:
     context: dialer/workers/handle-campaign/src
     dockerfile: Dockerfile
     target: ""
-  - image: "{{ PSTN_EMULATOR_IMG }}"
-    context: omlqa/pstn_emulator
-    dockerfile: Dockerfile
-    target: ""
-  - image: "{{ NGINX_QA_IMG }}"
-    context: omlqa/nginx
-    dockerfile: Dockerfile
-    target: ""
   - image: "{{ AUDIOSOCKET_IMG if (AUDIOSOCKET_IMG | default('') | length) > 0 else 'localhost/audiosocket:devenv' }}"
     context: audiosocket
     dockerfile: Dockerfile

@@ -1,25 +1,4 @@
 
-- name: OMLApp Workers resolve deploy timestamp for OML_BUILD_DATE
-  ansible.builtin.command: date '+%Y-%m-%d %H:%M %Z'
-  environment:
-    TZ: "{{ TZ }}"
-  register: omlapp_workers_deploy_timestamp
-  changed_when: false
-  when: not (component_omlapp_enabled | default(false) | bool)
-  tags:
-    - install
-    - upgrade
-    - update
-
-- name: OMLApp Workers set build_date fact
-  ansible.builtin.set_fact:
-    build_date: "{{ omlapp_workers_deploy_timestamp.stdout }}"
-  when: not (component_omlapp_enabled | default(false) | bool)
-  tags:
-    - install
-    - upgrade
-    - update
-
 - name: OMLApp Workers ensure django.env is available (workers-only hosts)
   ansible.builtin.template:
     src: "{{ role_path }}/../omlapp/templates/django.env"
@@ -187,7 +166,10 @@
               'msgs_orchestrator.service',
               'email_fetch.service'
             ]
-            if omlapp_workers_django_env_file.changed | default(false) else []
+            if (
+              ((omlapp_workers_django_env_file | default({})).changed | default(false))
+              or ((omlapp_env_file | default({})).changed | default(false))
+            ) else []
           )
           +
           (
@@ -203,6 +185,17 @@
         | list
       }}
   changed_when: false
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: OMLApp Workers notify restart when django.env was updated by omlapp
+  ansible.builtin.debug:
+    msg: "django.env cambió en omlapp; se programó reinicio de omlapp_workers."
+  changed_when: true
+  notify: Restart omlapp_workers services
+  when: (omlapp_env_file | default({})).changed | default(false)
   tags:
     - install
     - upgrade
@@ -257,7 +250,6 @@
   systemd:
     name: "{{ item }}"
     state: started
-    enabled: yes
   loop:
     - call_logger.service
     - daily_redis_cleanup.service

@@ -19,7 +19,15 @@
       tags:
         - always
   roles:
+    # Único punto de restore en site.yml (tanto install con backup_filename como
+    # upgrade_from_2X). En --action=upgrade rutinario (upgrade_from_2X=false) NO
+    # ejecuta drop/restore aunque backup_filename haya quedado en el inventario.
     - role: backup
       vars:
         backup_operation: restore
-      tags: [install, restore, postgres]
+      when: >-
+        (upgrade_from_2X | default(false) | bool)
+        or ('install' in ansible_run_tags)
+        or ('restore' in ansible_run_tags)
+        or ('all' in ansible_run_tags)
+      tags: [install, upgrade, upgrade_from_2X, restore, postgres]

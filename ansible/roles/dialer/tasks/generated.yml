@@ -50,16 +50,6 @@
     - { src: dialer.env, dest: /etc/default/dialer.env }
   tags: [install, upgrade, update]
 
-- name: DIALER Render omnidialer SQL init script
-  ansible.builtin.template:
-    src: omnidialer.sql
-    dest: /etc/omnileads/omnidialer.sql
-    mode: "0640"
-    owner: "{{ usuario }}"
-    group: "{{ usuario }}"
-  when: oml_has_omlapp_web | default(false) | bool
-  tags: [install, upgrade, update]
-
 # omnidialer.sql sólo se ejecuta (docker-entrypoint-initdb.d) al inicializar un
 # volumen de Postgres vacío: en instalaciones existentes los índices nuevos NO se
 # crean con el SQL. Esta tarea los asegura de forma idempotente y sin bloquear
@@ -67,9 +57,8 @@
 # equivalente (_ensure_dialer_indexes_once) para despliegues fuera de Ansible.
 - name: DIALER Resolve host that ensures omnidialer DB indexes
   ansible.builtin.set_fact:
-    dialer_db_index_host: >-
-      {{ (groups['omlapp_web'] | default([]) + groups['omnileads_aio'] | default([])) | unique | first }}
-  when: groups['omlapp_web'] | default([]) | length > 0 or groups['omnileads_aio'] | default([]) | length > 0
+    dialer_db_index_host: "{{ oml_primary_web_host }}"
+  when: oml_primary_web_host is defined
   changed_when: false
   tags: [upgrade, update]
 
@@ -215,6 +204,12 @@
   when: oml_has_dialer_workers | default(false) | bool
   tags: [install, upgrade]
 
+- name: DIALER | Reset process worker replica change tracker
+  ansible.builtin.set_fact:
+    dialer_process_worker_replicas_changed: false
+  when: oml_has_dialer_workers | default(false) | bool
+  tags: [install, upgrade, update]
+
 # Quadlet no permite systemctl enable en plantillas @.; instancias vía symlinks @N.container → @.container
 - name: DIALER | Manage process worker replica symlinks and units
   ansible.builtin.include_tasks: process_worker_replicas.yml
@@ -224,7 +219,6 @@
     - { worker_type: event, replicas: "{{ dialer_process_event_replicas | int }}" }
   loop_control:
     loop_var: dialer_process_worker
-  register: dialer_process_worker_replica_runs
   when: oml_has_dialer_workers | default(false) | bool
   tags: [install, upgrade, update]
 
@@ -237,7 +231,7 @@
     or ((dialer_quadlet_workers | default({})).changed | default(false))
     or ((dialer_quadlet_process_templates | default({})).changed | default(false))
     or (dialer_process_worker_bare_quadlets_removed | default({})).changed | default(false)
-    or (dialer_process_worker_replica_runs | default({})).changed | default(false)
+    or (dialer_process_worker_replicas_changed | default(false) | bool)
   tags: [install, upgrade, update]
 
 - name: DIALER Build process worker replica service names
@@ -289,6 +283,7 @@
             if (
               (dialer_env_files.changed | default(false))
               or (dialer_standalone_env_file.changed | default(false))
+              or ((omlapp_workers_dialer_env_file | default({})).changed | default(false))
             ) else []
           )
           +
@@ -324,15 +319,40 @@
   ansible.builtin.systemd:
     name: "{{ item }}"
     state: started
-    enabled: yes
   loop: "{{ dialer_managed_services }}"
   tags: [install, upgrade, update]
 
-# state:restarted recrea contenedores tras daemon-reload. No usar enabled:yes:
-# las plantillas dialer_process_*@.service están masked (legacy) y systemctl
-# enable de @N falla con "Unit …@.service is masked". El arranque en boot lo
-# cubren los symlinks Quadlet @N.container en /etc/containers/systemd/.
-- name: DIALER Restart process worker replicas to apply Quadlet image
+# Calcular si hace falta reiniciar las réplicas @N (evita cortar campañas activas
+# en corridas sin cambios de env, plantilla Quadlet ni conteo de réplicas).
+- name: DIALER Determine if process worker replicas need restart
+  ansible.builtin.set_fact:
+    dialer_process_worker_replicas_restart_needed: >-
+      {{
+        ((dialer_env_files | default({})).changed | default(false))
+        or ((dialer_standalone_env_file | default({})).changed | default(false))
+        or ((omlapp_workers_dialer_env_file | default({})).changed | default(false))
+        or ((dialer_quadlet_process_templates | default({})).changed | default(false))
+        or (dialer_process_worker_replicas_changed | default(false) | bool)
+      }}
+  when: oml_has_dialer_workers | default(false) | bool
+  changed_when: false
+  tags: [install, upgrade, update]
+
+# No usar enabled:yes: las plantillas dialer_process_*@.service están masked (legacy)
+# y systemctl enable de @N falla con "Unit …@.service is masked". El arranque en boot
+# lo cubren los symlinks Quadlet @N.container en /etc/containers/systemd/.
+- name: DIALER Ensure process worker replicas are started (no config/image changes)
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+  loop: "{{ dialer_process_worker_replica_services | default([]) }}"
+  when:
+    - oml_has_dialer_workers | default(false) | bool
+    - (dialer_process_worker_replica_services | default([]) | length) > 0
+    - not (dialer_process_worker_replicas_restart_needed | default(false) | bool)
+  tags: [install, upgrade, update]
+
+- name: DIALER Restart process worker replicas when env, template or replicas changed
   ansible.builtin.systemd:
     name: "{{ item }}"
     state: restarted
@@ -340,6 +360,7 @@
   when:
     - oml_has_dialer_workers | default(false) | bool
     - (dialer_process_worker_replica_services | default([]) | length) > 0
+    - dialer_process_worker_replicas_restart_needed | default(false) | bool
   tags: [install, upgrade, update]
 
 - name: DIALER Remove legacy process worker containers (orphan dialer_workers-pod instances)

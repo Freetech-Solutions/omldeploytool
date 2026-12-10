@@ -10,7 +10,6 @@ ContainerName={{ omlapp_uwsgi_container_name }}
 Image={{ APP_IMG }}
 Pod=omlapp_web.pod
 EnvironmentFile=/etc/default/django.env
-Environment=GOOGLE_MAPS_CENTER={{ google_maps_center }}
 Label=tier=omlapp
 LogDriver=journald
 Volume=django_static:/opt/omnileads/static

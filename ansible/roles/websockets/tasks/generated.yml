@@ -59,7 +59,6 @@
   systemd:
     name: websockets.service
     state: started
-    enabled: yes
   tags:
     - install
     - upgrade

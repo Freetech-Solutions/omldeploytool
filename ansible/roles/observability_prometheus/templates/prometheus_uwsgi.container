@@ -9,7 +9,7 @@ RequiresMountsFor=%t/containers
 ContainerName=obs-prometheus-uwsgi
 Image={{ UWSGI_EXPORTER_IMG }}
 Pod=observability.pod
-Exec=--stats.uri=http://omlapp-uwsgi-server:9191
+Exec=--stats.uri=http://{{ omni_ip_lan | trim }}:9191
 PodmanArgs=--cgroups=no-conmon
 LogDriver=journald
 Label=tier=observability

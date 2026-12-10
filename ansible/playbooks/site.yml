@@ -2,9 +2,12 @@
 # Por capas: datos (statefull/stateless) → data AIO (si backup_filename) →
 # restore → edge → cómputo (pods) → AIO.
 # Los grupos vacíos se omiten al resolver el patrón de hosts.
+# oml_play_layer restringe qué capa de roles ejecuta site_core.yml en hosts
+# co-localizados (ej. topología 2-nodos con data + cómputo en el mismo host).
 - import_playbook: site_core.yml
   vars:
     oml_play_hosts: "data_statefull:data_stateless"
+    oml_play_layer: "data"
 
 # AIO: el play anterior no matchea hosts; levantar data antes del restore.
 - import_playbook: site_aio_data.yml
@@ -18,11 +21,14 @@
 - import_playbook: site_core.yml
   vars:
     oml_play_hosts: "edge"
+    oml_play_layer: "edge"
 
 - import_playbook: site_core.yml
   vars:
     oml_play_hosts: "omlapp_web:omlapp_workers:dialer_workers:acd:callrec_processor"
+    oml_play_layer: "compute"
 
 - import_playbook: site_core.yml
   vars:
     oml_play_hosts: "omnileads_aio"
+    oml_play_layer: "all"

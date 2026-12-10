@@ -8,7 +8,7 @@ RequiresMountsFor=%t/containers
 [Container]
 ContainerName=obs-prometheus-node-exporter
 Image={{ PROMETHEUS_NODE_EXPORTER_IMG }}
-Network={{ oml_network }}
+Network={{ oml_network }}.network
 PublishPort={{ omni_ip_lan }}:{{ prometheus_node_exporter_port | default(9100) }}:{{ prometheus_node_exporter_port | default(9100) }}
 User=root
 Volume=/proc:/host/proc:ro

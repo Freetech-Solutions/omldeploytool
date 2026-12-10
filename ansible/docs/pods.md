@@ -102,10 +102,9 @@ La membresía se define en el inventario (grupos `data_statefull`, `data_statele
 | `oml_runs_acd` | `acd` o `omnileads_aio` | `acd` |
 | `oml_runs_callrec_processor` | `callrec_processor` o `omnileads_aio` | `callrec_processor` |
 | `component_addons_enabled` | `oml_runs_omlapp_web` **y** `APP_IMG` termina en `-enterprise` | `enterprise` |
-| `component_qa_enabled` | (variable, no grupo pod) | `qa` |
 | observabilidad | cualquier pod de cómputo/datos/edge/voz arriba | `observability` |
 
-El pod `observability` se despliega en **todo host** que ejecute al menos uno de los pods de la fila anterior (excepto `qa`).
+El pod `observability` se despliega en **todo host** que ejecute al menos uno de los pods de la fila anterior.
 
 Plantilla de resolución: [`roles/pods/tasks/main.yml`](../roles/pods/tasks/main.yml).
 
@@ -396,23 +395,6 @@ Documentación ampliada de scrape, Loki y Homer: [`observability.md`](observabil
 
 ---
 
-### 11. `qa` — entorno de pruebas PSTN (opcional)
-
-| | |
-|---|---|
-| **Plantilla** | `roles/pods/templates/qa.pod.j2` |
-| **Unidad systemd** | `qa-pod.service` |
-| **Red** | `omnileads` |
-| **Puertos publicados** | `omni_ip_lan:4569/udp`, `:8808` |
-| **Hosts** | Cuando `component_qa_enabled: true` |
-
-| Unidad systemd | Contenedor | Imagen | Función |
-|----------------|------------|--------|---------|
-| `pstn.service` | `oml-pstn-server` | imagen QA PSTN | Simulador PSTN / Asterisk de prueba (SIP, `sipp`). |
-| `nginx_qa.service` | `oml-nginx_qa-server` | `NGINX_IMG` | Nginx auxiliar para escenarios QA. |
-
----
-
 ## Contenedores fuera de pods
 
 Estos servicios **no** declaran `Pod=`; conviene tratarlos aparte en operaciones y diagramas de red.
@@ -421,7 +403,6 @@ Estos servicios **no** declaran `Pod=`; conviene tratarlos aparte en operaciones
 |--------|------------|-----|----------------|
 | `haproxy.service` | `haproxy` | `host` | Balanceador edge (`/prom`, Web, `wss://<fqdn>/ws` → kamailio-webrtc `:10060`). |
 | `promtail.service` | `obs-promtail` | `omnileads` | Envío de logs journald → Loki. |
-| `traefik.service` | `traefik-lb` | Quadlet con `PublishPort` propio | Alternativa a HAProxy (rol `traefik_lb`). |
 | `survey_worker.service` | `oml-survey_worker-server` | `host` | Encuestas post-llamada (plantilla legacy). |
 | `sentiment_analysis.service` | `oml-sentiment_analysis-server` | `host` | Analítica de sentimiento (opcional). |
 | `nginx_certbot.service` | `oml-nginx-certbot-server` | `host` | Renovación certificados Let's Encrypt. |

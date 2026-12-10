@@ -37,7 +37,7 @@ filter = nginx-https
 backend = systemd
 journalmatch = _SYSTEMD_UNIT=nginx.service
 port = http,https
-banaction = {{ fail2ban_https_banaction }}
+banaction = {{ fail2ban_nginx_https_banaction }}
 maxretry = {{ fail2ban_https_maxretry }}
 findtime = {{ fail2ban_https_findtime }}
 bantime = {{ fail2ban_https_bantime }}

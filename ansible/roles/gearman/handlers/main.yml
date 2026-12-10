@@ -3,11 +3,29 @@
 # para evitar el problema de Quadlet en el que el restart del contenedor tira
 # la infra del pod y el siguiente start falla con
 # "Bound to unit data_stateless-pod.service, but unit isn't active".
-- name: Restart gearman service
+#
+# Si redis está en fase 1 de rotación ACL (redis_acl_rotation_in_progress),
+# diferimos el reinicio de data_stateless-pod.service al próximo deploy para no
+# cargar redis.conf solo con P2 antes de que los clientes roten desde P1.
+- name: Restart gearman service (data_stateless pod)
+  listen: Restart gearman service
   ansible.builtin.systemd:
     name: "{{ data_stateless_pod_systemd_unit | default('data_stateless-pod.service') }}"
     state: restarted
     daemon_reload: true
+  when: not (redis_acl_rotation_in_progress | default(false) | bool)
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: Defer gearman pod restart while Redis ACL password rotates
+  listen: Restart gearman service
+  ansible.builtin.copy:
+    dest: /etc/omnileads/redis_restart_pending
+    content: "pending\n"
+    mode: "0644"
+  when: redis_acl_rotation_in_progress | default(false) | bool
   tags:
     - install
     - upgrade

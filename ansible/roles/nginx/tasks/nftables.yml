@@ -79,7 +79,7 @@
   vars:
     _nft_lan_json: |
       {% set ns = namespace(cidrs=[]) %}
-      {% for h in groups['all'] | default([]) %}
+      {% for h in oml_tenant_hosts | default(groups['all'] | default([])) %}
       {% set ip = hostvars[h].omni_ip_lan | default(hostvars[h].ansible_host | default('', true), true) | string | trim %}
       {% if ip is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$') %}
       {% set ns.cidrs = ns.cidrs + [ip ~ '/32'] %}
@@ -111,7 +111,7 @@
 
 - name: NGINX NFT Decide whether to filter HTTP/HTTPS (group edge present)
   ansible.builtin.set_fact:
-    nginx_nftables_http_enabled: "{{ (groups['edge'] | default([]) | length) > 0 }}"
+    nginx_nftables_http_enabled: "{{ oml_tenant_has_edge | default((groups['edge'] | default([]) | length) > 0) | bool }}"
   tags:
     - install
     - upgrade
@@ -125,7 +125,7 @@
   vars:
     _nft_edge_json: |
       {% set ns = namespace(cidrs=[]) %}
-      {% for h in ((groups['edge'] | default([])) + (groups['omnileads_aio'] | default([]))) | unique %}
+      {% for h in ((oml_tenant_hosts | default(groups['all'] | default([]))) | intersect(((groups['edge'] | default([])) + (groups['omnileads_aio'] | default([]))) | unique)) %}
       {% set ip = hostvars[h].omni_ip_lan | default(hostvars[h].ansible_host | default('', true), true) | string | trim %}
       {% if ip is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$') %}
       {% set ns.cidrs = ns.cidrs + [ip ~ '/32'] %}

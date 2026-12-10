@@ -9,7 +9,6 @@ ContainerName=omlapp-dashboard-agent-scheduler
 Image={{ APP_IMG }}
 Pod=omlapp_workers.pod
 EnvironmentFile=/etc/default/django.env
-Environment=GOOGLE_MAPS_CENTER={{ google_maps_center }}
 Label=tier=omlapp_workers
 LogDriver=journald
 PodmanArgs=--cgroups=no-conmon

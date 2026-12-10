@@ -1,6 +1,6 @@
 ---
 - name: OMniLeads backup on demand
-  hosts: "{{ (groups.get('omnileads_aio', []) + groups.get('omlapp_web', [])) | unique }}"
+  hosts: "{{ oml_play_hosts | default('omnileads_aio:omlapp_web') }}"
   gather_facts: true
   gather_subset:
     - "!hardware"

@@ -1,7 +1,8 @@
 - name: Restart websockets service
   ansible.builtin.systemd:
-    name: omlapp_web-pod.service
+    name: websockets.service
     state: restarted
+    daemon_reload: true
   tags:
     - install
     - upgrade

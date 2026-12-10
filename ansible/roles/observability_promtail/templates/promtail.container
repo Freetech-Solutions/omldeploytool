@@ -11,7 +11,7 @@ RequiresMountsFor=%t/containers
 [Container]
 ContainerName=obs-promtail
 Image={{ PROMTAIL_IMG }}
-Network={{ oml_network }}
+Network={{ oml_network }}.network
 Volume=/etc/default/promtail.yml:/etc/promtail/config.yml:ro
 Volume=promtail_data:/tmp
 Volume=/run/log/journal/:/var/log/journal/:ro

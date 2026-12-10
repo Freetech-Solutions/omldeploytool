@@ -3,7 +3,7 @@ StopWhenUnneeded=false
 Description=OmniLeads DATA Stateless Pod 
 
 [Pod]
-Network={{ oml_network }}
+Network={{ oml_network }}.network
 PodmanArgs=--exit-policy=continue
 
 PublishPort={{ omni_ip_lan }}:6379:6379

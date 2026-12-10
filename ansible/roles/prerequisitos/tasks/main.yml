@@ -161,7 +161,6 @@
                (prerequisitos_network_quadlets.results | default([]) | selectattr('changed', 'defined') | selectattr('changed') | list | length > 0)
                and (prerequisitos_omnileads_network_active_check.rc == 0)
              ) else 'started' }}
-        enabled: true
         daemon_reload: true
   rescue:
     # Si el generador Quadlet no expone la unidad (Podman viejo o paquetes distintos), la red sigue siendo necesaria para los pods.

@@ -177,61 +177,165 @@
     - update
   when: certs == "custom"
 
-- name: OS_CONF CERTBOT Create directories for Certbot
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    mode: '0755'
+- name: OS_CONF CERTBOT Issue or renew Let's Encrypt certs on edge/AIO host
   become: true
-  loop:
-    - /opt/certbot/
-    - /opt/certbot/webroot
-    - /opt/certbot/letsencrypt
+  when:
+    - certs == "certbot"
+    - inventory_hostname == (oml_certbot_host | default(inventory_hostname))
   tags:
     - install
-  when: certs == "certbot"
+    - upgrade
+    - update
+  block:
+    - name: OS_CONF CERTBOT Create directories for Certbot
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - /opt/certbot/
+        - /opt/certbot/webroot
+        - /opt/certbot/letsencrypt
 
-- name: OS_CONF CERTBOT launch container to generate Let's Encrypt Certs
-  become: true
-  ansible.builtin.command: >
-    podman run -i --rm --name nginx-certbot
-    -e FQDN={{ fqdn }}
-    -e EMAIL={{ notification_email }}
-    -e RENEW_CERTIFICATE=false
-    -v '/opt/certbot/letsencrypt:/etc/letsencrypt'
-    -v '/opt/certbot/webroot:/var/www/certbot'
-    -p 80:80 {{ certbot_img }}
-  tags:
-    - install
-  when: certs == "certbot"
+    - name: OS_CONF CERTBOT Check existing live certificate
+      ansible.builtin.stat:
+        path: "/opt/certbot/letsencrypt/live/{{ fqdn }}/fullchain.pem"
+      register: prerequisitos_certbot_live_cert
 
-- name: OS_CONF CERTBOT SSL Cert Copy
-  become: true
-  ansible.builtin.copy:
-    src: "/opt/certbot/letsencrypt/archive/{{ fqdn }}/fullchain1.pem"
-    dest: "{{ certs_location | default('/etc/omnileads/certs') }}/cert.pem"
-    owner: "{{ usuario }}"
-    group: "{{ usuario }}"
-    mode: '0644'
-    remote_src: true
-  register: prerequisitos_ssl_cert_certbot
-  tags:
-    - install
-  when: certs == "certbot"
+    - name: OS_CONF CERTBOT Check existing live private key
+      ansible.builtin.stat:
+        path: "/opt/certbot/letsencrypt/live/{{ fqdn }}/privkey.pem"
+      register: prerequisitos_certbot_live_key
 
-- name: OS_CONF CERTBOT SSL Key Copy
+    - name: OS_CONF CERTBOT Issue or renew certificate via standalone HTTP-01
+      when: >-
+        (not prerequisitos_certbot_live_cert.stat.exists)
+        or (not prerequisitos_certbot_live_key.stat.exists)
+        or (certbot_force_renew | default(false) | bool)
+      block:
+        - name: OS_CONF CERTBOT Detect services listening on TCP/80 before standalone run
+          ansible.builtin.command:
+            argv:
+              - systemctl
+              - is-active
+              - "{{ item }}"
+          loop:
+            - haproxy.service
+            - nginx.service
+          register: prerequisitos_certbot_port80_services
+          changed_when: false
+          failed_when: false
+
+        - name: OS_CONF CERTBOT Temporarily stop active HTTP services to free TCP/80
+          ansible.builtin.systemd:
+            name: "{{ item.item }}"
+            state: stopped
+          loop: "{{ prerequisitos_certbot_port80_services.results | default([]) }}"
+          when: item.rc == 0
+
+        - name: OS_CONF CERTBOT Launch container to generate/renew Let's Encrypt certs
+          ansible.builtin.command:
+            argv:
+              - podman
+              - run
+              - -i
+              - --rm
+              - --name
+              - nginx-certbot
+              - -e
+              - "FQDN={{ fqdn }}"
+              - -e
+              - "EMAIL={{ notification_email }}"
+              - -e
+              - "RENEW_CERTIFICATE={{ 'true' if (prerequisitos_certbot_live_cert.stat.exists and (certbot_force_renew | default(false) | bool)) else 'false' }}"
+              - -v
+              - /opt/certbot/letsencrypt:/etc/letsencrypt
+              - -v
+              - /opt/certbot/webroot:/var/www/certbot
+              - -p
+              - "80:80"
+              - "{{ CERTBOT_IMG }}"
+      always:
+        - name: OS_CONF CERTBOT Restart HTTP services stopped for standalone challenge
+          ansible.builtin.systemd:
+            name: "{{ item.item }}"
+            state: started
+          loop: "{{ prerequisitos_certbot_port80_services.results | default([]) }}"
+          when: item.rc == 0
+
+    - name: OS_CONF CERTBOT SSL Cert Copy (from live symlink)
+      ansible.builtin.copy:
+        src: "/opt/certbot/letsencrypt/live/{{ fqdn }}/fullchain.pem"
+        dest: "{{ certs_location | default('/etc/omnileads/certs') }}/cert.pem"
+        owner: "{{ usuario }}"
+        group: "{{ usuario }}"
+        mode: '0644'
+        remote_src: true
+        follow: true
+      register: prerequisitos_ssl_cert_certbot
+
+    - name: OS_CONF CERTBOT SSL Key Copy (from live symlink)
+      ansible.builtin.copy:
+        src: "/opt/certbot/letsencrypt/live/{{ fqdn }}/privkey.pem"
+        dest: "{{ certs_location | default('/etc/omnileads/certs') }}/key.pem"
+        owner: "{{ usuario }}"
+        group: "{{ usuario }}"
+        mode: '0600'
+        remote_src: true
+        follow: true
+      register: prerequisitos_ssl_key_certbot
+
+- name: OS_CONF CERTBOT Distribute Let's Encrypt certs to cluster TLS peers
   become: true
-  ansible.builtin.copy:
-    src: "/opt/certbot/letsencrypt/archive/{{ fqdn }}/privkey1.pem"
-    dest: "{{ certs_location | default('/etc/omnileads/certs') }}/key.pem"
-    owner: "{{ usuario }}"
-    group: "{{ usuario }}"
-    mode: '0600'
-    remote_src: true
-  register: prerequisitos_ssl_key_certbot
+  when:
+    - certs == "certbot"
+    - inventory_hostname != (oml_certbot_host | default(inventory_hostname))
+    - (oml_runs_edge | default(false) | bool)
+      or (oml_runs_omlapp_web | default(false) | bool)
+      or (oml_runs_acd | default(false) | bool)
   tags:
     - install
-  when: certs == "certbot"
+    - upgrade
+    - update
+  block:
+    - name: OS_CONF CERTBOT Fetch cert.pem from primary certbot host
+      ansible.builtin.slurp:
+        src: "{{ certs_location | default('/etc/omnileads/certs') }}/cert.pem"
+      delegate_to: "{{ oml_certbot_host }}"
+      register: prerequisitos_certbot_peer_cert_slurp
+      no_log: true
+
+    - name: OS_CONF CERTBOT Install cert.pem on cluster TLS peer
+      ansible.builtin.copy:
+        content: "{{ prerequisitos_certbot_peer_cert_slurp.content | b64decode }}"
+        dest: "{{ certs_location | default('/etc/omnileads/certs') }}/cert.pem"
+        owner: "{{ usuario }}"
+        group: "{{ usuario }}"
+        mode: '0644'
+      register: prerequisitos_ssl_cert_certbot_peer
+
+    - name: OS_CONF CERTBOT Fetch key.pem from primary certbot host
+      ansible.builtin.slurp:
+        src: "{{ certs_location | default('/etc/omnileads/certs') }}/key.pem"
+      delegate_to: "{{ oml_certbot_host }}"
+      register: prerequisitos_certbot_peer_key_slurp
+      no_log: true
+      when: >-
+        (oml_runs_edge | default(false) | bool)
+        or (oml_runs_omlapp_web | default(false) | bool)
+
+    - name: OS_CONF CERTBOT Install key.pem on cluster TLS peer
+      ansible.builtin.copy:
+        content: "{{ prerequisitos_certbot_peer_key_slurp.content | b64decode }}"
+        dest: "{{ certs_location | default('/etc/omnileads/certs') }}/key.pem"
+        owner: "{{ usuario }}"
+        group: "{{ usuario }}"
+        mode: '0600'
+      register: prerequisitos_ssl_key_certbot_peer
+      no_log: true
+      when: >-
+        (oml_runs_edge | default(false) | bool)
+        or (oml_runs_omlapp_web | default(false) | bool)
 
 - name: OS_CONF Track TLS cert/key changes for downstream service restarts
   ansible.builtin.set_fact:
@@ -240,12 +344,14 @@
         (prerequisitos_ssl_cert_selfsigned.changed | default(false))
         or (prerequisitos_ssl_cert_custom.changed | default(false))
         or (prerequisitos_ssl_cert_certbot.changed | default(false))
+        or (prerequisitos_ssl_cert_certbot_peer.changed | default(false))
       }}
     prerequisitos_ssl_key_changed: >-
       {{
         (prerequisitos_ssl_key_selfsigned.changed | default(false))
         or (prerequisitos_ssl_key_custom.changed | default(false))
         or (prerequisitos_ssl_key_certbot.changed | default(false))
+        or (prerequisitos_ssl_key_certbot_peer.changed | default(false))
       }}
   tags:
     - install
@@ -372,7 +478,6 @@
   ansible.builtin.systemd:
     name: "{{ item }}"
     state: stopped
-    enabled: true
   loop:
     - omnileads.service
     - nginx.service
@@ -386,7 +491,6 @@
   ansible.builtin.systemd:
     name: "{{ item }}"
     state: stopped
-    enabled: true
   loop:
     - postgresql.service
   tags:
@@ -500,6 +604,9 @@
     - install
     - upgrade
 
+# RC-5: el cron de backup corre solo en el nodo primario del tenant (oml_primary_web_host).
+# Antes se instalaba en todos los nodos de cómputo a la misma hora y todos hacían pg_dump
+# sobre el mismo objeto S3.
 - name: OS_CONF BACKUP Add a cron job BACKUP to the system crontab
   ansible.builtin.cron:
     name: "OMniLeads Backup Data"
@@ -512,6 +619,23 @@
     - ansible_facts['os_family'] in ["Debian", "RedHat"]
     - backup_bucket_url is defined
     - oml_is_compute | default(false)
+    - inventory_hostname == (oml_primary_web_host | default(inventory_hostname))
+  tags:
+    - install
+    - upgrade
+
+# RC-5 (upgrade de clusters existentes): quita el cron duplicado instalado en nodos
+# de cómputo secundarios por versiones anteriores. backup.env y oml_backup.sh se mantienen
+# en todos los nodos de cómputo para operaciones manuales.
+- name: OS_CONF BACKUP Remove duplicate backup cron job from non-primary compute nodes
+  ansible.builtin.cron:
+    name: "OMniLeads Backup Data"
+    user: root
+    state: absent
+  when:
+    - ansible_facts['os_family'] in ["Debian", "RedHat"]
+    - oml_is_compute | default(false)
+    - inventory_hostname != (oml_primary_web_host | default(inventory_hostname))
   tags:
     - install
     - upgrade

@@ -1,23 +1,4 @@
 
-- name: DJANGO Resolve deploy timestamp for OML_BUILD_DATE
-  ansible.builtin.command: date '+%Y-%m-%d %H:%M %Z'
-  environment:
-    TZ: "{{ TZ }}"
-  register: omlapp_deploy_timestamp
-  changed_when: false
-  tags:
-    - install
-    - upgrade
-    - update
-
-- name: DJANGO Set build_date fact
-  ansible.builtin.set_fact:
-    build_date: "{{ omlapp_deploy_timestamp.stdout }}"
-  tags:
-    - install
-    - upgrade
-    - update
-
 - name: DJANGO environment variables for this installation
   template:
     src: "django.env"
@@ -83,9 +64,9 @@
     # Las migraciones corren en cada deploy (abajo), en un solo host: migrate
     # en paralelo contra el mismo PostgreSQL no es seguro (DuplicateColumn).
     omlapp_bootstrap_required: "{{ omlapp_env_file.changed or (omlapp_quadlet_units.results | default([]) | selectattr('changed', 'equalto', true) | list | length > 0) }}"
-    # Un solo host escribe el esquema compartido. omlapp_web primero (cluster);
-    # omnileads_aio cubre el layout de un solo servidor.
-    omlapp_db_bootstrap_host: "{{ (groups['omlapp_web'] | default([]) + groups['omnileads_aio'] | default([])) | unique | first }}"
+    # Un solo host escribe el esquema compartido (migrate, django_commands, CREATE DATABASE).
+    # RC-5: se resuelve en topology_normalize (intersección con oml_tenant_hosts, multi-tenant safe).
+    omlapp_db_bootstrap_host: "{{ oml_primary_web_host }}"
   changed_when: false
   tags:
     - install
@@ -116,9 +97,11 @@
     state: present
   tags:
     - install
+  # RC-5: CREATE DATABASE solo desde el host bootstrap (evita CREATE simultáneos desde omlapp_web).
   when: 
     - upgrade_from_oml_1 is not defined 
     - postgres_out == true
+    - inventory_hostname == omlapp_db_bootstrap_host
 
 - name: DJANGO run migrations
   ansible.builtin.shell: "podman run --rm --network=host --env-file /etc/default/django.env -e PGHOST={{ postgres_host | trim }} -e REDIS_HOST={{ redis_host | trim }} {{ APP_IMG }} /opt/omnileads/bin/django_migrations.sh"
@@ -135,6 +118,30 @@
   when:
     - omlapp_bootstrap_required | bool
     - inventory_hostname == omlapp_db_bootstrap_host
+
+# RC-8: asegurar readiness de Redis y ACD ARI antes de django_runtime_bootstrap.sh (regenerar_asterisk).
+- name: DJANGO Wait for Redis to accept connections
+  ansible.builtin.wait_for:
+    host: "{{ redis_host | trim }}"
+    port: "{{ redis_port | default(6379) | int }}"
+    timeout: 120
+  tags:
+    - install
+    - upgrade
+    - update
+
+- name: DJANGO Wait for ACD ARI to accept connections before runtime bootstrap
+  ansible.builtin.wait_for:
+    host: "{{ acd_host | trim }}"
+    port: "{{ acd_ari_port | default(7088) | int }}"
+    timeout: 120
+  when:
+    - inventory_hostname == omlapp_db_bootstrap_host
+    - (acd_host | default('') | trim | length) > 0
+  tags:
+    - install
+    - upgrade
+    - update
 
 # Shared-state ops formerly in init_uwsgi.sh (unsafe with ≥2 omlapp_web replicas).
 # Single host only; ACD role runs earlier so AMI/regenerar_asterisk can reach Asterisk.
@@ -198,7 +205,6 @@
   systemd:
     name: "{{ item }}"
     state: started
-    enabled: yes
   loop:
     - omnileads.service
     - daphne.service

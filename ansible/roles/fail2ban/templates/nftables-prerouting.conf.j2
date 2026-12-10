@@ -1,0 +1,29 @@
+# Managed by Ansible — OMniLeads fail2ban nftables prerouting action for Podman PublishPort.
+# Podman/netavark publica puertos mediante DNAT (prerouting -> forward), salteando el hook
+# input de la acción nftables estándar. Esta acción filtra en hook prerouting (priority -150,
+# antes de dstnat/-100) para bloquear tráfico hacia contenedores puenteados (p. ej. nginx).
+
+[Definition]
+actionstart = nft add table inet <nft_table>
+              nft add chain inet <nft_table> <nft_chain> '{ type filter hook prerouting priority -150; policy accept; }'
+              nft add set inet <nft_table> addr-set-<name> '{ type ipv4_addr; flags interval; }'
+              nft add set inet <nft_table> addr6-set-<name> '{ type ipv6_addr; flags interval; }'
+              nft add rule inet <nft_table> <nft_chain> ip saddr @addr-set-<name> <protocol> dport '{ <port> }' drop comment "f2b-<name>-v4"
+              nft add rule inet <nft_table> <nft_chain> ip6 saddr @addr6-set-<name> <protocol> dport '{ <port> }' drop comment "f2b-<name>-v6"
+
+actionstop = sh -c 'for h in $(nft -a list chain inet <nft_table> <nft_chain> 2>/dev/null | awk "/f2b-<name>-v[46]/ {print \$NF}"); do nft delete rule inet <nft_table> <nft_chain> handle "$h" 2>/dev/null || true; done'
+             nft delete set inet <nft_table> addr-set-<name> 2>/dev/null || true
+             nft delete set inet <nft_table> addr6-set-<name> 2>/dev/null || true
+
+actioncheck = nft list set inet <nft_table> addr-set-<name> >/dev/null 2>&1
+
+actionban = sh -c 'case "<ip>" in *:*) nft add element inet <nft_table> addr6-set-<name> "{ <ip> }" ;; *) nft add element inet <nft_table> addr-set-<name> "{ <ip> }" ;; esac'
+
+actionunban = sh -c 'case "<ip>" in *:*) nft delete element inet <nft_table> addr6-set-<name> "{ <ip> }" 2>/dev/null || true ;; *) nft delete element inet <nft_table> addr-set-<name> "{ <ip> }" 2>/dev/null || true ;; esac'
+
+[Init]
+nft_table = f2b-podman
+nft_chain = prerouting
+protocol = tcp
+port = http,https
+name = default

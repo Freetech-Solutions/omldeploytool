@@ -3,12 +3,12 @@ StopWhenUnneeded=false
 Description=OmniLeads Web Pod 
 
 [Pod]
-Network={{ oml_network }}
+Network={{ oml_network }}.network
 PodmanArgs=--exit-policy=continue
 
 {# Con grupo edge, HAProxy es el borde público: nginx solo en LAN. #}
 {# Sin edge (AIO clásico), nginx termina TLS en todas las interfaces. #}
-{% if (groups['edge'] | default([]) | length) > 0 %}
+{% if oml_tenant_has_edge | default((oml_tenant_hosts | default([inventory_hostname]) | intersect(groups['edge'] | default([])) | length) > 0) | bool %}
 PublishPort={{ omni_ip_lan }}:80:80
 PublishPort={{ omni_ip_lan }}:443:443
 {% else %}

@@ -42,6 +42,8 @@ fail2ban_https_findtime: 10m
 fail2ban_https_maxretry: 20
 # nftables = solo puertos del jail (80/443); nftables-allports = drop total.
 fail2ban_https_banaction: nftables
+# nginx corre en omlapp_web.pod con PublishPort DNAT (netavark): requiere prerouting.
+fail2ban_nginx_https_banaction: nftables-prerouting
 # Fragmentos regex (alternados con |) que deben aparecer en el request URI.
 # Escapar metacaracteres regex (p. ej. \.php). No matchear paths legítimos de OML.
 fail2ban_https_probe_patterns:
@@ -86,3 +88,4 @@ fail2ban_jail_d_conf: /etc/fail2ban/jail.d/99-omnileads.conf
 fail2ban_filter_kamailio_pike: /etc/fail2ban/filter.d/kamailio-pike.conf
 fail2ban_filter_nginx_https: /etc/fail2ban/filter.d/nginx-https.conf
 fail2ban_filter_haproxy_https: /etc/fail2ban/filter.d/haproxy-https.conf
+fail2ban_action_nftables_prerouting: /etc/fail2ban/action.d/nftables-prerouting.conf

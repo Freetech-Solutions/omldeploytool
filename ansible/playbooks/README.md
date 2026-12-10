@@ -5,4 +5,4 @@
 - `site_restore.yml`: restore PostgreSQL desde S3 cuando el host define `backup_filename` (importado por `site.yml` entre data y compute; tag `install`).
 - `aio.yml`, `cluster.yml`: entrypoints por escenario.
 - `backup.yml`: backup on-demand vía rol `backup` (`./deploy.sh --action=backup`).
-- `restore.yml`, `recycle.yml`: wrappers legacy; `restore.yml` aún importa `components/*` eliminado — usar restore en install (`backup_filename`) o `oml_manage` en producción.
+- `restore.yml`: wrapper que importa `site_restore.yml` (en producción también puede operarse con `oml_manage`; `recycle` se opera exclusivamente vía `oml_manage` en el host).

@@ -1,6 +1,10 @@
 ---
 - name: BACKUP Run only on compute hosts with backup.env
-  when: (group_names | intersect(backup_target_host_groups)) | length > 0
+  # RC-5: un solo host por tenant hace pg_dump y sube al bucket (evita escrituras concurrentes
+  # al mismo objeto S3). El fallback a inventory_hostname cubre ejecuciones standalone.
+  when:
+    - (group_names | intersect(backup_target_host_groups)) | length > 0
+    - inventory_hostname == (oml_primary_web_host | default(inventory_hostname))
   block:
     - name: BACKUP Assert prerequisites
       ansible.builtin.assert:
@@ -20,19 +24,13 @@
           Para backup on-demand defina backup_bucket_* (o bucket_* como fallback) en el inventario,
           tenant_id y BACKUP_RESTORE_IMG en images.yml.
 
-    - name: BACKUP Check backup.env exists
-      ansible.builtin.stat:
-        path: /etc/default/backup.env
-      register: backup_env_stat
-
-    - name: BACKUP Ensure backup.env is present
+    - name: BACKUP Ensure backup.env is present and up to date
       ansible.builtin.template:
         src: "{{ role_path }}/../prerequisitos/templates/backup.env"
         dest: /etc/default/backup.env
         mode: '0640'
         owner: "{{ usuario }}"
         group: "{{ usuario }}"
-      when: not backup_env_stat.stat.exists
 
     - name: BACKUP generate file_timestamp
       ansible.builtin.set_fact:
