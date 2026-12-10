@@ -1,4 +1,40 @@
 {
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "description": "",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "stat",
+      "name": "Stat",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": ""
+    }
+  ],
   "annotations": {
     "list": [
       {
@@ -28,7 +64,7 @@
       "type": "row"
     },
     {
-      "datasource": { "type": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
@@ -63,8 +99,11 @@
       },
       "targets": [
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_metrics_scrape_ok{tenant=~\"$tenant\"}",
           "legendFormat": "scrape",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -72,7 +111,7 @@
       "type": "stat"
     },
     {
-      "datasource": { "type": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
@@ -107,8 +146,11 @@
       },
       "targets": [
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_pacing_up{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "camp {{campaign_id}}",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -116,7 +158,7 @@
       "type": "stat"
     },
     {
-      "datasource": { "type": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -132,8 +174,11 @@
       },
       "targets": [
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_pacing_snapshot_age_seconds{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "age {{campaign_id}}",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -141,7 +186,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
@@ -165,8 +210,11 @@
       },
       "targets": [
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_mode{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "{{mode}}",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -181,7 +229,7 @@
       "type": "row"
     },
     {
-      "datasource": { "type": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -197,28 +245,43 @@
       },
       "targets": [
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_c_dial{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "C_DIAL {{campaign_id}}",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_gamma{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "GAMMA {{campaign_id}}",
+          "range": true,
           "refId": "B"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_p_hit{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "P_HIT {{campaign_id}}",
+          "range": true,
           "refId": "C"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_drop_rate_ewma{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "DROP {{campaign_id}}",
+          "range": true,
           "refId": "D"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_a_free{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "A_FREE {{campaign_id}}",
+          "range": true,
           "refId": "E"
         }
       ],
@@ -226,7 +289,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -242,23 +305,35 @@
       },
       "targets": [
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_calls{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "CALLS {{campaign_id}}",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_channels{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\", phase=\"RINGING\"}",
           "legendFormat": "RINGING {{campaign_id}}",
+          "range": true,
           "refId": "B"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_channels{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\", phase=\"WAITING_AGENT\"}",
           "legendFormat": "WAITING_AGENT {{campaign_id}}",
+          "range": true,
           "refId": "C"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_channels{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\", phase=\"ONCALL\"}",
           "legendFormat": "ONCALL {{campaign_id}}",
+          "range": true,
           "refId": "D"
         }
       ],
@@ -273,7 +348,7 @@
       "type": "row"
     },
     {
-      "datasource": { "type": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -289,28 +364,43 @@
       },
       "targets": [
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_counter{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\", name=\"ATTEMPTED_CALLS\"}",
           "legendFormat": "ATTEMPTED {{campaign_id}}",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_counter{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\", name=\"ANSWERED_PSTN\"}",
           "legendFormat": "ANS_PSTN {{campaign_id}}",
+          "range": true,
           "refId": "B"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_counter{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\", name=\"ANSWERED_AGENT\"}",
           "legendFormat": "ANS_AG {{campaign_id}}",
+          "range": true,
           "refId": "C"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_counter{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\", name=\"AMD\"}",
           "legendFormat": "AMD {{campaign_id}}",
+          "range": true,
           "refId": "D"
         },
         {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
           "expr": "omnidialer_campaign_throttle_latched{tenant=~\"$tenant\", campaign_id=~\"$campaign_id\"}",
           "legendFormat": "THROTTLE {{campaign_id}}",
+          "range": true,
           "refId": "E"
         }
       ],
@@ -325,15 +415,15 @@
     "list": [
       {
         "current": {},
-        "datasource": { "type": "prometheus" },
-        "definition": "label_values(omnidialer_campaign_calls, tenant)",
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "definition": "label_values(omnidialer_metrics_scrape_ok, tenant)",
         "includeAll": true,
         "allValue": ".*",
         "label": "Tenant",
         "multi": false,
         "name": "tenant",
         "query": {
-          "query": "label_values(omnidialer_campaign_calls, tenant)",
+          "query": "label_values(omnidialer_metrics_scrape_ok, tenant)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,
@@ -343,7 +433,7 @@
       },
       {
         "current": {},
-        "datasource": { "type": "prometheus" },
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
         "definition": "label_values(omnidialer_campaign_calls{tenant=~\"$tenant\"}, campaign_id)",
         "includeAll": true,
         "allValue": ".*",

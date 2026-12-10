@@ -640,8 +640,10 @@ redis_clean_cache() {
     read -rp "¿Flushall en Redis? (y/N): " ans
     [[ "$ans" =~ ^[Yy]$ ]] || { info "Cancelado"; return 0; }
     require_container_running "$CN_REDIS" || exit 1
-    # REDISCLI_* en redis.env autentica redis-cli dentro del contenedor
-    podman exec "$CN_REDIS" redis-cli flushall
+    local auth
+    auth=$(redis_cli_auth_args)
+    # shellcheck disable=SC2086
+    podman exec "$CN_REDIS" redis-cli $auth flushall
     success "Redis flushall OK"
 }
 
@@ -711,8 +713,8 @@ redis_cli_eval() {
     local auth
     auth=$(redis_cli_auth_args)
     if container_running "$CN_REDIS"; then
-        # REDISCLI_* en redis.env autentica redis-cli dentro del contenedor
-        podman exec "$CN_REDIS" redis-cli --raw EVAL "$lua_script" 0 "$now_fmt"
+        # shellcheck disable=SC2086
+        podman exec "$CN_REDIS" redis-cli $auth --raw EVAL "$lua_script" 0 "$now_fmt"
         return
     fi
     local host
