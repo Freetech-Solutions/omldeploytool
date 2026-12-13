@@ -125,7 +125,7 @@ Driver=bridge
 
 Variable Ansible: `oml_network: omnileads` en `runtime.yml`. Los pods internos usan `Network={{ oml_network }}`.
 
-Los contenedores dentro del mismo pod se resuelven por **nombre DNS interno del pod** (p. ej. el exporter uWSGI apunta a `http://omlapp-uwsgi-server:9191`).
+Los contenedores dentro del mismo pod se resuelven por **nombre DNS interno del pod**. Entre pods distintos (p. ej. `obs-prometheus-uwsgi` en `observability` → stats uWSGI en `omlapp_web`) hay que usar el puerto publicado en `omni_ip_lan` (`http://{{ omni_ip_lan }}:9191`), no un hostname de otro pod.
 
 ### Excepciones: `Network=host`
 

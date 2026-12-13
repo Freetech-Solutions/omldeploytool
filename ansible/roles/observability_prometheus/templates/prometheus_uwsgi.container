@@ -9,7 +9,10 @@ RequiresMountsFor=%t/containers
 ContainerName=obs-prometheus-uwsgi
 Image={{ UWSGI_EXPORTER_IMG }}
 Pod=observability.pod
-Exec=--stats.uri=http://omlapp-uwsgi-server:9191
+# Stats uWSGI se publican en omlapp_web (PublishPort omni_ip_lan:9191).
+# No usar DNS de pod (p. ej. omlapp-uwsgi-server): este exporter está en
+# observability.pod, otro network namespace → "no such host".
+Exec=--stats.uri=http://{{ omni_ip_lan | trim }}:9191
 PodmanArgs=--cgroups=no-conmon
 LogDriver=journald
 Label=tier=observability

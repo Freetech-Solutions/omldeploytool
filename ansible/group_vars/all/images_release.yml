@@ -6,9 +6,9 @@ WS_IMG: docker.io/omnileads/websockets:20261210-9d6442ca
 
 # --- OMniLeads images TEL
 ACD_IMG: docker.io/omnileads/acd:20261208-7cc17918
-KAMAILIO_IMG: docker.io/omnileads/kamailio:20261210-bd9c20a6
+KAMAILIO_IMG: docker.io/freetechsolutions/kamailio:20261213-f69571e2
 RTPENGINE_IMG: docker.io/omnileads/rtpengine:20261208-c08e61a2
-CALLREC_COMPRESSOR_IMG: docker.io/omnileads/callrec_transcriber:20261208-646eec2b
+CALLREC_COMPRESSOR_IMG: docker.io/omnileads/callrec_compressor:20261208-646eec2b
 CALLREC_TRANSCRIBER_IMG: docker.io/omnileads/callrec_transcriber:20261208-646eec2b
 FASTAGI_IMG: docker.io/omnileads/fastagi:20261208-c4cc39a7
 AUDIOSOCKET_IMG: docker.io/omnileads/audiosocket:20261202-7fa7afad
@@ -32,12 +32,12 @@ HAPROXY_IMG: docker.io/library/haproxy:3.3
 # --- Observability (Prometheus stack; alineado con docker-compose/observability/.env)
 PROMETHEUS_IMG: docker.io/prom/prometheus:v3.0.1
 PROMETHEUS_NODE_EXPORTER_IMG: docker.io/prom/node-exporter:v1.7.0
-REDIS_EXPORTER_IMG: docker.io/oliver006/redis_exporter:latest
-POSTGRES_EXPORTER_IMG: docker.io/prometheuscommunity/postgres-exporter:latest
+REDIS_EXPORTER_IMG: docker.io/oliver006/redis_exporter:v1.100.0
+POSTGRES_EXPORTER_IMG: docker.io/prometheuscommunity/postgres-exporter:v0.21.1
 GEARMAN_EXPORTER_IMG: docker.io/gearmanexporter/gearman-exporter:v0.5.0
 UWSGI_EXPORTER_IMG: docker.io/timonwong/uwsgi-exporter:v1.3.0
-PROMETHEUS_PODMAN_EXPORTER_IMG: quay.io/navidys/prometheus-podman-exporter:v1.21.0
-PROMETHEUS_PODMAN_IMG: quay.io/navidys/prometheus-podman-exporter:latest
+PROMETHEUS_PODMAN_EXPORTER_IMG: quay.io/navidys/prometheus-podman-exporter:v1.21.2
+PROMETHEUS_PODMAN_IMG: quay.io/navidys/prometheus-podman-exporter:v1.21.2
 PROMTAIL_IMG: docker.io/grafana/promtail:main-9f5f159
 
 # QA images

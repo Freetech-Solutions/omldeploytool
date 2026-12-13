@@ -269,6 +269,10 @@ x-asterisk-server-common: &asterisk-server-common
     dockerfile: Dockerfile
   entrypoint: [ "/docker-entrypoint.sh" ]
   depends_on:
+    kamailio-webrtc:
+      condition: service_healthy
+    kamailio-pstn:
+      condition: service_healthy
     <<: *deps-gearman
   privileged: true
   stop_grace_period: 30s

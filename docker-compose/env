@@ -69,8 +69,8 @@ REDIS_EXPORTER_IMG=docker.io/oliver006/redis_exporter:latest
 POSTGRES_EXPORTER_IMG=docker.io/prometheuscommunity/postgres-exporter:latest
 GEARMAN_EXPORTER_IMG=docker.io/gearmanexporter/gearman-exporter:v0.5.0
 UWSGI_EXPORTER_IMG=docker.io/timonwong/uwsgi-exporter:v1.3.0
-PROMETHEUS_PODMAN_EXPORTER_IMG=quay.io/navidys/prometheus-podman-exporter:v1.21.0
-PROMETHEUS_PODMAN_IMG=quay.io/navidys/prometheus-podman-exporter:latest
+PROMETHEUS_PODMAN_EXPORTER_IMG=quay.io/navidys/prometheus-podman-exporter:v1.21.2
+PROMETHEUS_PODMAN_IMG=quay.io/navidys/prometheus-podman-exporter:v1.21.2
 PROMTAIL_IMG=docker.io/grafana/promtail:main-9f5f159
 
 # QA images

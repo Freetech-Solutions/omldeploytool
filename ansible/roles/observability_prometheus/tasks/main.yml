@@ -9,6 +9,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Normalize prometheus_host for compute tier (AIO o hosts de cómputo / pod)
@@ -34,6 +35,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Derive Quadlets and envs per topology tier
@@ -91,6 +93,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Render Prometheus Quadlet units
@@ -107,6 +110,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Reload systemd after Quadlet changes
@@ -118,6 +122,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Render exporter environments
@@ -134,6 +139,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Determine changed services
@@ -176,6 +182,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 # Workaround para race con podman 5.x (Debian Trixie): el primer container del pod
@@ -196,6 +203,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Clear observability pod start-limit
@@ -212,6 +220,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Reinit observability pod (workaround podman 5.x)
@@ -227,6 +236,19 @@
   tags:
     - install
     - upgrade
+    - update
+    - observability
+
+- name: OBSERVABILITY Restart node exporter when its Quadlet changed
+  ansible.builtin.systemd:
+    name: prometheus_node_exporter.service
+    state: restarted
+  when:
+    - "'prometheus_node_exporter.service' in (observability_changed_services | default([]))"
+  tags:
+    - install
+    - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Ensure observability pod is active
@@ -238,6 +260,7 @@
   tags:
     - install
     - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Enable and start Prometheus services
@@ -255,6 +278,23 @@
   tags:
     - install
     - upgrade
+    - update
+    - observability
+
+# Tras cambiar Quadlets (p. ej. stats.uri uWSGI), reiniciar exporters afectados.
+# "started" no recrea el contenedor si el unit ya estaba active.
+- name: OBSERVABILITY Restart changed Quadlet services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: restarted
+  loop: "{{ observability_changed_services | default([]) }}"
+  when:
+    - observability_changed_services | default([]) | length > 0
+    - item != 'prometheus_node_exporter.service'
+  tags:
+    - install
+    - upgrade
+    - update
     - observability
 
 - name: OBSERVABILITY Apply nftables allowlist for exporters and Prometheus
@@ -269,5 +309,6 @@
   tags:
     - install
     - upgrade
+    - update
     - validate
     - observability
