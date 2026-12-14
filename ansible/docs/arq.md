@@ -81,13 +81,13 @@ PublishPort={{ omni_ip_lan }}:5432:5432
 PublishPort={{ omni_ip_lan }}:9000:9000
 ```
 
-`omlapp_web` publica HTTPS según layout: en AIO sin grupo `edge` en todas las interfaces; si hay Edge (HAProxy), solo en LAN. Stats uWSGI siempre en LAN:
+`omlapp_web` publica HTTPS según layout: en AIO sin grupo `edge` en todas las interfaces; si hay Edge (HAProxy), solo en LAN. Stats uWSGI (`:9191`) solo en `127.0.0.1` del pod; scrape vía sidecar `uwsgi_exporter` en `:9117`:
 
 ```ini
 {# Con edge: omni_ip_lan:80/443; sin edge: 80/443 en 0.0.0.0 #}
 PublishPort={{ omni_ip_lan }}:80:80
 PublishPort={{ omni_ip_lan }}:443:443
-PublishPort={{ omni_ip_lan }}:9191:9191
+PublishPort={{ omni_ip_lan }}:9117:9117
 ```
 
 Workers (`omlapp_workers`, `dialer_workers`, `callrec_processor`) suelen **no** publicar puertos: solo salen hacia Redis, Gearman, Postgres, MinIO, etc.

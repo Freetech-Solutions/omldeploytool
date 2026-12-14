@@ -1,18 +1,16 @@
 [Unit]
 Description=OMniLeads Prometheus uwsgi exporter (Podman Quadlet)
 Documentation=https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html
-Wants=network-online.target
-After=network-online.target
+Wants=network-online.target {{ omlapp_web_pod_systemd_unit | default('omlapp_web-pod.service') }}
+After=network-online.target {{ omlapp_web_pod_systemd_unit | default('omlapp_web-pod.service') }}
 RequiresMountsFor=%t/containers
 
 [Container]
 ContainerName=obs-prometheus-uwsgi
 Image={{ UWSGI_EXPORTER_IMG }}
-Pod=observability.pod
-# Stats uWSGI se publican en omlapp_web (PublishPort omni_ip_lan:9191).
-# No usar DNS de pod (p. ej. omlapp-uwsgi-server): este exporter está en
-# observability.pod, otro network namespace → "no such host".
-Exec=--stats.uri=http://{{ omni_ip_lan | trim }}:9191
+Pod=omlapp_web.pod
+# Sidecar en omlapp_web: stats uWSGI solo en 127.0.0.1:9191 (sin PublishPort LAN).
+Exec=--stats.uri=http://127.0.0.1:9191
 PodmanArgs=--cgroups=no-conmon
 LogDriver=journald
 Label=tier=observability

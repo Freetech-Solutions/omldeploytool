@@ -1,5 +1,6 @@
 [Unit]
-Description=OMniLeads nginx/omlapp_web nftables allowlist (TCP/9191{% if nginx_nftables_http_enabled | default(false) | bool %}+80/443{% endif %})
+Description=OMniLeads nginx/omlapp_web nftables allowlist{% if nginx_nftables_http_enabled | default(false) | bool %} (TCP/80+443){% else %} (cleanup; no LAN stats port){% endif %}
+
 Documentation=https://docs.omnileads.net/
 DefaultDependencies=no
 After=network-pre.target

@@ -1,9 +1,8 @@
-# Los exporters (salvo node exporter) declaran Pod=observability.pod, así que
-# Quadlet inyecta BindsTo=observability-pod.service. Reiniciar los .service uno
-# por uno tira la infra del pod y el siguiente start falla con
-# "Job for <svc> canceled." Reiniciar el .pod.service rearma la infra y Quadlet
-# vuelve a levantar los contenedores del pod. node exporter no pertenece al pod.
-- name: Restart observability pod
+# Sidecars viven en pods de app (BindsTo inyectado por Quadlet). Reiniciar el
+# .service del sidecar uno a uno cancela el job; reiniciar el .pod.service
+# rearma la infra y Quadlet vuelve a levantar los contenedores del pod.
+# node_exporter no pertenece a ningún pod de app.
+- name: Restart observability pod for host exporters / Prometheus
   ansible.builtin.systemd:
     name: "{{ observability_pod_systemd_unit | default('observability-pod.service') }}"
     state: restarted
@@ -11,7 +10,55 @@
   listen: Restart observability services
   when: >-
     (observability_changed_services | default([])
-    | difference(['prometheus_node_exporter.service'])
+    | intersect(['prometheus.service', 'prometheus_podman_exporter.service'])
+    | length) > 0
+  tags:
+    - install
+    - upgrade
+    - update
+    - observability
+
+- name: Restart omlapp_web pod for uwsgi exporter sidecar
+  ansible.builtin.systemd:
+    name: "{{ omlapp_web_pod_systemd_unit | default('omlapp_web-pod.service') }}"
+    state: restarted
+    daemon_reload: true
+  listen: Restart observability services
+  when: >-
+    'prometheus_uwsgi.service' in (observability_changed_services | default([]))
+  tags:
+    - install
+    - upgrade
+    - update
+    - observability
+
+- name: Restart data_statefull pod for postgres exporter sidecar
+  ansible.builtin.systemd:
+    name: "{{ data_statefull_pod_systemd_unit | default('data_statefull-pod.service') }}"
+    state: restarted
+    daemon_reload: true
+  listen: Restart observability services
+  when: >-
+    'prometheus_postgres.service' in (observability_changed_services | default([]))
+  tags:
+    - install
+    - upgrade
+    - update
+    - observability
+
+- name: Restart data_stateless pod for redis/gearman/pacing sidecars
+  ansible.builtin.systemd:
+    name: "{{ data_stateless_pod_systemd_unit | default('data_stateless-pod.service') }}"
+    state: restarted
+    daemon_reload: true
+  listen: Restart observability services
+  when: >-
+    (observability_changed_services | default([])
+    | intersect([
+        'prometheus_redis.service',
+        'prometheus_gearman.service',
+        'prometheus_dialer_pacing.service'
+      ])
     | length) > 0
   tags:
     - install

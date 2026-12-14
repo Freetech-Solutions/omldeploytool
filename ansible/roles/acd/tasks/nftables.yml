@@ -63,6 +63,38 @@
     - acd
     - voice
 
+# Prometheus (observability.pod) scrapea :7088/:7098 con source = bridge omnileads.
+# Sin este CIDR, nft drop → up=0 (AsteriskExporterDown / AcdAppDown).
+- name: ACD NFT Inspect omnileads Podman network
+  ansible.builtin.command:
+    argv:
+      - podman
+      - network
+      - inspect
+      - "{{ oml_network | default('omnileads') }}"
+  register: acd_nftables_bridge_inspect
+  changed_when: false
+  failed_when: false
+  tags:
+    - install
+    - upgrade
+    - update
+    - acd
+    - voice
+
+- name: ACD NFT Parse bridge IPv4 subnets
+  ansible.builtin.set_fact:
+    acd_nftables_bridge_cidrs: "{{ _acd_nft_bridge_cidrs }}"
+  vars:
+    _acd_nft_networks: "{{ (acd_nftables_bridge_inspect.stdout | from_json) if ((acd_nftables_bridge_inspect.rc | default(1)) == 0 and ((acd_nftables_bridge_inspect.stdout | default('', true) | length) > 0)) else [] }}"
+    _acd_nft_bridge_cidrs: "{{ ((_acd_nft_networks | first | default({})).subnets | default([]) | map(attribute='subnet') | map('string') | map('trim') | reject('equalto', '') | select('match', '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+/[0-9]+$') | list) if ((_acd_nft_networks | type_debug == 'list') and ((_acd_nft_networks | length) > 0)) else [] }}"
+  tags:
+    - install
+    - upgrade
+    - update
+    - acd
+    - voice
+
 - name: ACD NFT Build inventory client allowlist
   ansible.builtin.set_fact:
     acd_nftables_inventory_clients: "{{ (['127.0.0.1/8'] + _lan + _extra + _self) | unique | list }}"
@@ -71,6 +103,18 @@
     _extra: "{{ (acd_nftables_extra_src | default([]) | map('string') | map('trim') | reject('equalto', '') | list) }}"
     _self_ip: "{{ omni_ip_lan | default(ansible_host | default('', true), true) | string | trim }}"
     _self: "{{ [(_self_ip ~ '/32')] if (_self_ip is match('^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$')) else [] }}"
+  tags:
+    - install
+    - upgrade
+    - update
+    - acd
+    - voice
+
+- name: ACD NFT Build scrape client allowlist (ARI + acd-app metrics)
+  ansible.builtin.set_fact:
+    acd_nftables_scrape_clients: "{{ (acd_nftables_inventory_clients + _bridge) | unique | list }}"
+  vars:
+    _bridge: "{{ acd_nftables_bridge_cidrs | default([]) }}"
   tags:
     - install
     - upgrade
@@ -117,10 +161,13 @@
   ansible.builtin.assert:
     that:
       - (acd_nftables_inventory_clients | length) > 0
+      - (acd_nftables_scrape_clients | length) > 0
       - (acd_nftables_edge_clients | length) > 0
     fail_msg: >-
       acd allowlists vacío
       (inventory={{ acd_nftables_inventory_clients | default([]) | length }},
+      scrape={{ acd_nftables_scrape_clients | default([]) | length }},
+      bridge={{ acd_nftables_bridge_cidrs | default([]) }},
       edge={{ acd_nftables_edge_clients | default([]) | length }},
       host={{ inventory_hostname }},
       omni_ip_lan={{ omni_ip_lan | default('') }},

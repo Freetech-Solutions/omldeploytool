@@ -15,7 +15,8 @@ PublishPort={{ omni_ip_lan }}:443:443
 PublishPort=80:80
 PublishPort=443:443
 {% endif %}
-PublishPort={{ omni_ip_lan }}:9191:9191
+{# uWSGI stats (:9191) solo en 127.0.0.1 del pod; scrape vía uwsgi_exporter. #}
+PublishPort={{ omni_ip_lan }}:{{ prometheus_uwsgi_exporter_port | default(9117) }}:{{ prometheus_uwsgi_exporter_port | default(9117) }}
 
 [Install]
 WantedBy=multi-user.target

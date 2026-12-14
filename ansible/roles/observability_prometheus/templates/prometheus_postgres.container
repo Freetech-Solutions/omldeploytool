@@ -1,14 +1,14 @@
 [Unit]
 Description=OMniLeads Prometheus postgres exporter (Podman Quadlet)
 Documentation=https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html
-Wants=network-online.target
-After=network-online.target
+Wants=network-online.target {{ data_statefull_pod_systemd_unit | default('data_statefull-pod.service') }}
+After=network-online.target {{ data_statefull_pod_systemd_unit | default('data_statefull-pod.service') }}
 RequiresMountsFor=%t/containers
 
 [Container]
 ContainerName=obs-prometheus-postgres
 Image={{ POSTGRES_EXPORTER_IMG }}
-Pod=observability.pod
+Pod=data_statefull.pod
 EnvironmentFile=/etc/default/prometheus_postgres.env
 PodmanArgs=--cgroups=no-conmon
 LogDriver=journald

@@ -1,6 +1,7 @@
 # Managed by Ansible (role acd). Do not edit by hand.
 # Allowlist ACD host-network ports (ARI, metrics, trunk SIP, agent SIP, RTP).
 # Network=host: filter hook input (no Podman DNAT). Leaves netavark/fail2ban intact.
+# ARI/metrics include omnileads bridge CIDR so observability.pod (Prometheus) can scrape.
 destroy table inet oml_acd
 
 table inet oml_acd {
@@ -8,7 +9,7 @@ table inet oml_acd {
     type ipv4_addr
     flags interval
     elements = {
-{% for cidr in acd_nftables_inventory_clients %}
+{% for cidr in acd_nftables_scrape_clients %}
       {{ cidr }}{% if not loop.last %},{% endif %}
 
 {% endfor %}
@@ -19,7 +20,7 @@ table inet oml_acd {
     type ipv4_addr
     flags interval
     elements = {
-{% for cidr in acd_nftables_inventory_clients %}
+{% for cidr in acd_nftables_scrape_clients %}
       {{ cidr }}{% if not loop.last %},{% endif %}
 
 {% endfor %}

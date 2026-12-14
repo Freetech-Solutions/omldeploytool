@@ -9,6 +9,8 @@ PodmanArgs=--exit-policy=continue
 PublishPort={{ omni_ip_lan }}:5432:5432
 PublishPort={{ omni_ip_lan }}:9000:9000
 PublishPort={{ omni_ip_lan }}:9001:9001
+{# postgres_exporter sidecar scrape port #}
+PublishPort={{ omni_ip_lan }}:{{ prometheus_postgres_exporter_port | default(9187) }}:{{ prometheus_postgres_exporter_port | default(9187) }}
 
 [Install]
 WantedBy=multi-user.target

@@ -155,16 +155,17 @@ Activar el lote de datos de una vez:
 
 ### 2.5 Observability — `inet oml_observability`
 
-Una sola tabla por host; los puertos dependen del **tier** (misma lógica que
-`roles/pods/templates/observability.pod.j2` + node_exporter).
+Una sola tabla por host; los puertos dependen del **tier**. Los exporters de
+app publican scrape en el pod de aplicación (`omlapp_web` / `data_*`);
+Prometheus y podman siguen en `observability.pod` (+ node_exporter suelto).
 
 | Condición en el host | Puertos TCP |
 |----------------------|-------------|
 | Rol activo (siempre) | 9100 (node), 9882 (podman) |
-| `oml_runs_omlapp_web` | 9090 (Prometheus), 9117 (uwsgi exporter) |
-| `oml_runs_data_statefull` | 9187 (postgres exporter) |
-| `oml_runs_data_stateless` | 9121 (redis), 9418 (gearman) |
-| + `dialer_engine == omnidialer` | 7099 (dialer pacing) |
+| `oml_runs_omlapp_web` | 9090 (Prometheus), 9117 (uwsgi exporter en `omlapp_web`) |
+| `oml_runs_data_statefull` | 9187 (postgres exporter en `data_statefull`) |
+| `oml_runs_data_stateless` | 9121 / 9418 (redis/gearman en `data_stateless`) |
+| + `dialer_engine == omnidialer` | 7099 (dialer pacing en `data_stateless`) |
 
 | | |
 |--|--|
@@ -184,9 +185,9 @@ Tras aplicar, el mismo rol corre `validate_scrape.yml` desde el host Prometheus.
 
 | Puerto | Proto | Set | Orígenes permitidos |
 |--------|-------|-----|---------------------|
-| `acd_ari_port` (7088) | TCP | `acd_ari_clients` | Inventario `omni_ip_lan` + `127.0.0.1/8` + extras |
-| `acd_app_metrics_port` (7098) | TCP | `acd_metrics_clients` | Idem |
-| `acd_agent_sip_port` (5160) | UDP | `acd_agent_sip_clients` | Idem (LAN / localhost; Kamailio WebRTC en edge) |
+| `acd_ari_port` (7088) | TCP | `acd_ari_clients` | Inventario `omni_ip_lan` + `127.0.0.1/8` + bridge `omnileads` + extras |
+| `acd_app_metrics_port` (7098) | TCP | `acd_metrics_clients` | Idem (scrape Prometheus desde `observability.pod`) |
+| `acd_agent_sip_port` (5160) | UDP | `acd_agent_sip_clients` | Inventario + localhost + extras (sin bridge) |
 | `acd_trunk_sip_port` (5070) | UDP | `acd_trunk_clients` | `omni_ip_lan` de `edge` + `omnileads_aio` + `127.0.0.1/8` + extras |
 | `acd_rtp_port_min`–`max` (40000–50000) | UDP | `acd_rtp_clients` | Igual que trunk (solo edge ↔ ACD) |
 
@@ -205,15 +206,15 @@ después de aplicar el rol.
 
 ### 2.7 Nginx / omlapp_web — `inet oml_nginx`
 
-PublishPort en el pod `omlapp_web`; hook **prerouting**. Dos sets:
+PublishPort en el pod `omlapp_web`; hook **prerouting**. Stats uWSGI (`:9191`)
+**ya no** se publican en LAN (sidecar `uwsgi_exporter` → `127.0.0.1:9191`).
 
 | Puerto | Proto | Set | Orígenes permitidos |
 |--------|-------|-----|---------------------|
-| 9191 | TCP | `nginx_stats_clients` | Inventario `omni_ip_lan` + bridge `omnileads` + extras (siempre) |
 | 80 / 443 | TCP | `nginx_edge_clients` | Solo si hay grupo `edge`: LAN de `edge` + `omnileads_aio` + `127.0.0.1/8` + extras |
 
-Sin grupo `edge` (AIO clásico con nginx en `0.0.0.0`): **no** se filtran 80/443;
-solo se cierra `:9191`.
+Sin grupo `edge` (AIO clásico con nginx en `0.0.0.0`): la unit nft solo hace
+`destroy table inet oml_nginx` (limpia reglas viejas de `:9191`); **no** filtra 80/443.
 
 | | |
 |--|--|
@@ -266,7 +267,7 @@ nft list table inet oml_nginx
    - Datos: conectar desde una VM del inventario y desde una IP LAN ajena.
    - Obs: `./deploy.sh --action=observability` y revisar validate scrape.
    - ACD: llamada PSTN + WebRTC.
-   - Nginx (con `edge`): HTTPS vía FQDN; `:9191` solo desde inventario.
+   - Nginx (con `edge`): HTTPS vía FQDN; scrape uWSGI en `:9117` (no `:9191`).
 
 ### Desactivar
 
@@ -288,7 +289,7 @@ manual: `nft delete table inet oml_postgres`.
 | Exporter o AIO no llega a Postgres/Redis | Bridge `omnileads` no existía al aplicar; re-correr tras `prerequisitos` |
 | PSTN cae con `acd_nftables` activo | Falta el host `edge` en inventario o su `omni_ip_lan` |
 | HTTPS cae con `nginx_nftables` activo (con edge) | Falta LAN del edge en el set; HAProxy debe salir con `omni_ip_lan` del edge |
-| Bastion no abre `:9090` / `:5432` / `:9191` | Añadir CIDR en el `*_nftables_extra_src` del servicio |
+| Bastion no abre `:9090` / `:5432` / `:9117` | Añadir CIDR en el `*_nftables_extra_src` del servicio |
 
 ---
 

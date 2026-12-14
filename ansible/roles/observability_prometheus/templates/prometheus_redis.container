@@ -1,14 +1,14 @@
 [Unit]
 Description=OMniLeads Prometheus redis exporter (Podman Quadlet)
 Documentation=https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html
-Wants=network-online.target
-After=network-online.target
+Wants=network-online.target {{ data_stateless_pod_systemd_unit | default('data_stateless-pod.service') }}
+After=network-online.target {{ data_stateless_pod_systemd_unit | default('data_stateless-pod.service') }}
 RequiresMountsFor=%t/containers
 
 [Container]
 ContainerName=obs-prometheus-redis
 Image={{ REDIS_EXPORTER_IMG }}
-Pod=observability.pod
+Pod=data_stateless.pod
 EnvironmentFile=/etc/default/prometheus_redis.env
 PodmanArgs=--cgroups=no-conmon
 LogDriver=journald

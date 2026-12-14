@@ -125,7 +125,7 @@ Driver=bridge
 
 Variable Ansible: `oml_network: omnileads` en `runtime.yml`. Los pods internos usan `Network={{ oml_network }}`.
 
-Los contenedores dentro del mismo pod se resuelven por **nombre DNS interno del pod**. Entre pods distintos (p. ej. `obs-prometheus-uwsgi` en `observability` → stats uWSGI en `omlapp_web`) hay que usar el puerto publicado en `omni_ip_lan` (`http://{{ omni_ip_lan }}:9191`), no un hostname de otro pod.
+Los contenedores dentro del mismo pod se resuelven por **nombre DNS interno del pod** (y comparten netns: `127.0.0.1`). Los exporters de aplicación son **sidecars** en el pod del backend (p. ej. `obs-prometheus-uwsgi` → `http://127.0.0.1:9191` en `omlapp_web`). Entre pods distintos, Prometheus scrapea el puerto del exporter publicado en `omni_ip_lan` (p. ej. `:9117`), no el puerto interno de stats/DB.
 
 ### Excepciones: `Network=host`
 
@@ -176,13 +176,14 @@ Variables de entorno runtime viven en `/etc/default/*.env` (p. ej. `django.env`,
 | **Plantilla** | `roles/pods/templates/data_statefull.pod.j2` |
 | **Unidad systemd** | `data_statefull-pod.service` |
 | **Red** | `omnileads` (bridge) |
-| **Puertos publicados** | `omni_ip_lan:5432`, `:9000`, `:9001` |
+| **Puertos publicados** | `omni_ip_lan:5432`, `:9000`, `:9001`, `:9187` (postgres_exporter sidecar) |
 | **Hosts** | `data_statefull`, `omnileads_aio` |
 
 | Unidad systemd | Contenedor | Imagen (rol) | Función |
 |----------------|------------|--------------|---------|
 | `postgresql.service` | `postgresql-server` | `POSTGRES_IMG` | Base PostgreSQL del tenant (OML + esquema dialer). |
 | `minio.service` | `minio-server` | `MINIO_IMG` | Almacenamiento S3-compatible (grabaciones, estáticos, etc.). |
+| `prometheus_postgres.service` | `obs-prometheus-postgres` | `POSTGRES_EXPORTER_IMG` | Sidecar: métricas Postgres vía `127.0.0.1:5432`. |
 
 Dependencia: `postgresql.service` declara `Requires=data_statefull-pod.service`.
 
@@ -195,13 +196,16 @@ Dependencia: `postgresql.service` declara `Requires=data_statefull-pod.service`.
 | **Plantilla** | `roles/pods/templates/data_stateless.pod.j2` |
 | **Unidad systemd** | `data_stateless-pod.service` |
 | **Red** | `omnileads` |
-| **Puertos publicados** | `omni_ip_lan:6379`, `:4730` |
+| **Puertos publicados** | `omni_ip_lan:6379`, `:4730`, `:9121` (redis_exporter), `:9418` (gearman_exporter), `:7099` (dialer pacing si `omnidialer`) |
 | **Hosts** | `data_stateless`, `omnileads_aio` |
 
 | Unidad systemd | Contenedor | Imagen | Función |
 |----------------|------------|--------|---------|
 | `redis.service` | `redis-server` | `REDIS_IMG` | Cache, sesiones, pub/sub. |
 | `gearman.service` | `gearman-server` | `GEARMAN_IMG` | Cola de trabajos para dialer y workers. |
+| `prometheus_redis.service` | `obs-prometheus-redis` | `REDIS_EXPORTER_IMG` | Sidecar Redis → `127.0.0.1`. |
+| `prometheus_gearman.service` | `obs-prometheus-gearman` | `GEARMAN_EXPORTER_IMG` | Sidecar Gearman → `127.0.0.1:4730`. |
+| `prometheus_dialer_pacing.service` | `obs-prometheus-dialer-pacing` | `DIALER_WORKER_IMG` | Sidecar pacing Omnidialer (Redis DB3). |
 
 ---
 
@@ -236,7 +240,7 @@ Dependencia: `postgresql.service` declara `Requires=data_statefull-pod.service`.
 | **Plantilla** | `roles/pods/templates/omlapp_web.pod.j2` |
 | **Unidad systemd** | `omlapp_web-pod.service` |
 | **Red** | `omnileads` |
-| **Puertos publicados** | `80`, `443` en todas las interfaces (AIO sin `edge`); `omni_ip_lan:80/443` si hay grupo `edge` (HAProxy); `omni_ip_lan:9191` (stats uWSGI) |
+| **Puertos publicados** | `80`, `443` en todas las interfaces (AIO sin `edge`); `omni_ip_lan:80/443` si hay grupo `edge` (HAProxy); `omni_ip_lan:9117` (uwsgi_exporter). Stats uWSGI `:9191` solo en `127.0.0.1` del pod. |
 | **Hosts** | `omlapp_web`, `omnileads_aio` |
 
 | Unidad systemd | Contenedor | Imagen | Función |
@@ -246,6 +250,7 @@ Dependencia: `postgresql.service` declara `Requires=data_statefull-pod.service`.
 | `websockets.service` | `websocket-server` | `WS_IMG` | Servidor WebSocket OMniLeads (`:8000` interno). |
 | `nginx.service` | `nginx-server` | `NGINX_IMG` | Reverse proxy TLS, estáticos, upstream hacia uWSGI/Daphne/WS. |
 | `dialer_api.service` | `dialer-api` | `DIALER_API_IMG` | API REST Omnidialer (Flask). |
+| `prometheus_uwsgi.service` | `obs-prometheus-uwsgi` | `UWSGI_EXPORTER_IMG` | Sidecar: scrape stats `127.0.0.1:9191` → métricas `:9117`. |
 
 Varios servicios declaran `Requires=omlapp_web-pod.service`.
 
@@ -379,16 +384,16 @@ Rol Ansible: [`roles/addons`](../roles/addons/). Sin tag `-enterprise` en `APP_I
 | **Puertos publicados** | Condicionales por rol del host (ver tabla abajo) |
 | **Hosts** | Todo host con pods de datos, edge, web, workers, dialer, acd o callrec |
 
-| Puerto | Contenedor / unidad | Presente en |
-|--------|---------------------|-------------|
-| `:9100` | `obs-prometheus-node-exporter` / `prometheus_node_exporter.service` | Todos |
-| `:9882` | `obs-prometheus-podman-exporter` / `prometheus_podman_exporter.service` | Todos |
-| `:9090` | `obs-prometheus-server` / `prometheus.service` | `omlapp_web`, AIO |
-| `:9117` | `obs-prometheus-uwsgi` / `prometheus_uwsgi.service` | `omlapp_web`, AIO |
-| `:9187` | `obs-prometheus-postgres` / `prometheus_postgres.service` | `data_statefull`, AIO |
-| `:9121` | `obs-prometheus-redis` / `prometheus_redis.service` | `data_stateless`, AIO |
-| `:9418` | `obs-prometheus-gearman` / `prometheus_gearman.service` | `data_stateless`, AIO |
-| `:7099` | `obs-prometheus-dialer-pacing` / `prometheus_dialer_pacing.service` | `data_stateless`, AIO (`dialer_engine=omnidialer`) |
+| Puerto | Contenedor / unidad | Pod | Presente en |
+|--------|---------------------|-----|-------------|
+| `:9100` | `obs-prometheus-node-exporter` | (suelto) | Todos |
+| `:9882` | `obs-prometheus-podman-exporter` | `observability` | Todos |
+| `:9090` | `obs-prometheus-server` | `observability` | `omlapp_web`, AIO |
+| `:9117` | `obs-prometheus-uwsgi` | **`omlapp_web`** (sidecar) | `omlapp_web`, AIO |
+| `:9187` | `obs-prometheus-postgres` | **`data_statefull`** (sidecar) | `data_statefull`, AIO |
+| `:9121` | `obs-prometheus-redis` | **`data_stateless`** (sidecar) | `data_stateless`, AIO |
+| `:9418` | `obs-prometheus-gearman` | **`data_stateless`** (sidecar) | `data_stateless`, AIO |
+| `:7099` | `obs-prometheus-dialer-pacing` | **`data_stateless`** (sidecar) | `data_stateless`, AIO (`omnidialer`) |
 
 Documentación ampliada de scrape, Loki y Homer: [`observability.md`](observability.md).
 
@@ -502,26 +507,29 @@ Cada fila de la tabla de topología puede mapearse a un host distinto. Los conte
                     │  kamailio-webrtc, kamailio-pstn,    │
                     │  rtpengine                          │
                     │ haproxy (host, suelto)              │
-                    │ observability.pod (exporters)       │
+                    │ observability.pod (node/podman)     │
                     └─────────────────────────────────────┘
                                       │
-     ┌──────────────── data_statefull ─────────────┐   ┌── data_stateless ──┐
-     │ postgresql-server, minio-server             │   │ redis, gearman     │
-     │ observability.pod (postgres exporter)       │   │ observability.pod  │
-     └─────────────────────────────────────────────┘   └────────────────────┘
+     ┌──────────────── data_statefull ─────────────┐   ┌── data_stateless ──────────┐
+     │ postgresql-server, minio-server             │   │ redis, gearman             │
+     │ + postgres_exporter (sidecar)               │   │ + redis/gearman/pacing     │
+     │ observability.pod (node/podman)             │   │   exporters (sidecars)     │
+     └─────────────────────────────────────────────┘   │ observability.pod          │
+                                                       └────────────────────────────┘
 
      ┌──────────────── omlapp_web ───────────────────────────────────────────┐
      │ nginx, omlapp-uwsgi, omlapp-daphne, websocket-server, dialer-api      │
-     │ observability.pod (prometheus, uwsgi exporter, node/podman exporters) │
+     │ + uwsgi_exporter (sidecar → 127.0.0.1:9191)                           │
+     │ observability.pod (prometheus, node/podman)                           │
      └───────────────────────────────────────────────────────────────────────┘
 
      ┌─ omlapp_workers -─┐  ┌─ dialer_workers ────────┐  ┌─ acd ──────────────┐
      │ workers Django    │  │ dialer-* workers        │  │ acd-server, app,   │
      │ observability.pod │  │ observability.pod       │  │ conf, fastagi      │
      └───────────────────┘  └─────────────────────────┘  │ observability.pod  │
-                                                         └──────────────────--┘
+                                                         └────────────────────┘
 
-     ┌─ callrec_processor ────────────────────-─┐
+     ┌─ callrec_processor ──────────────────────┐
      │ callrec-compressor, callrec-transcriptor │
      │ observability.pod                        │
      └──────────────────────────────────────────┘

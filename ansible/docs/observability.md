@@ -76,20 +76,20 @@ Grafana, Loki, Homer y el Wazuh Manager suelen operarse como **centro de observa
 
 ### Pod `observability.pod`
 
-El pod se crea automáticamente en **todo host** que ejecute algún pod de cómputo, datos o edge. Publica los puertos de exporters en `omni_ip_lan` para permitir scrape inter-nodo (solo LAN).
+El pod se crea automáticamente en **todo host** que ejecute algún pod de cómputo, datos o edge. Contiene Prometheus (tier web) y exporters de **host** (node/podman). Los exporters de aplicación viven como **sidecars** en el pod de su backend.
 
 Plantilla: `roles/pods/templates/observability.pod.j2`
 
-| Puerto | Servicio         | Hosts |
-|--------|-----------------|-------|
-| 9100   | node_exporter    | todos |
-| 9882   | podman_exporter  | todos |
-| 9090   | prometheus | omlapp_web \| omnileads_aio |
-| 9117   | uwsgi_exporter | omlapp_web \| omnileads_aio |
-| 9187   | postgres_exporter | data_statefull \| omnileads_aio |
-| 9121   | redis_exporter | data_stateless \| omnileads_aio |
-| 9418   | gearman_exporter | data_stateless \| omnileads_aio |
-| 7099   | dialer_pacing_exporter | data_stateless \| omnileads_aio (`omnidialer`) |
+| Puerto | Servicio | Pod / unidad | Hosts |
+|--------|----------|--------------|-------|
+| 9100 | node_exporter | Quadlet suelto (PublishPort propio) | todos |
+| 9882 | podman_exporter | `observability.pod` | todos |
+| 9090 | prometheus | `observability.pod` | omlapp_web \| omnileads_aio |
+| 9117 | uwsgi_exporter | **sidecar** `omlapp_web.pod` | omlapp_web \| omnileads_aio |
+| 9187 | postgres_exporter | **sidecar** `data_statefull.pod` | data_statefull \| omnileads_aio |
+| 9121 | redis_exporter | **sidecar** `data_stateless.pod` | data_stateless \| omnileads_aio |
+| 9418 | gearman_exporter | **sidecar** `data_stateless.pod` | data_stateless \| omnileads_aio |
+| 7099 | dialer_pacing_exporter | **sidecar** `data_stateless.pod` | data_stateless \| omnileads_aio (`omnidialer`) |
 
 ### Prometheus del tenant
 
@@ -116,20 +116,23 @@ Si `haproxy_prom_allowed_src` está vacío, HAProxy **deniega** `/prom` por defe
 
 ### Cómo funciona
 
-Los exporters son contenedores Podman Quadlet miembros de `observability.pod`, salvo los nativos de edge/telephony que corren en sus propios pods. Prometheus del tenant scrapea cada target en `omni_ip_lan` cada **10 segundos**.
+- **Host-level** (`node_exporter`, `podman_exporter`) y **Prometheus** viven en / junto a `observability.pod`.
+- **App sidecars** (uwsgi, postgres, redis, gearman, dialer_pacing) viven en el **mismo pod** que su backend y hablan por `127.0.0.1`. Prometheus scrapea el puerto del exporter en `omni_ip_lan` cada **10 segundos**.
+- Stats uWSGI (`:9191`) **no** se publican en LAN; solo loopback del pod web.
+- ACD / edge exponen métricas nativas (sin sidecar de este rol).
 
 El rol `observability_prometheus` se habilita cuando el host ejecuta algún tier de cómputo/datos/edge (`component_observability_prometheus_enabled` en `topology_normalize`). Los quadlets concretos dependen del tier:
 
 | Tier | Exporters adicionales |
 |------|----------------------|
 | Todos los hosts | node_exporter + podman_exporter |
-| omlapp_web / AIO | + prometheus + uwsgi_exporter |
-| data_statefull | + postgres_exporter |
-| data_stateless | + redis_exporter + gearman_exporter + dialer_pacing_exporter (`dialer_engine=omnidialer`) |
+| omlapp_web / AIO | + prometheus + uwsgi_exporter (sidecar `omlapp_web`) |
+| data_statefull | + postgres_exporter (sidecar `data_statefull`) |
+| data_stateless | + redis/gearman/dialer_pacing (sidecars `data_stateless`) |
 
-Además, Prometheus scrapea endpoints nativos (no presisan de un container exporter) en edge, ACD y telephony que no viven en `observability.pod`.
+**Nota de release:** el bind `--stats 127.0.0.1:9191` está en `components-git-repo/django/build/scripts/init_uwsgi.sh`. Hace falta **rebuild/redeploy de `APP_IMG`** (o imagen que monte ese script) para que el contenedor `omlapp-uwsgi` deje de escuchar stats en el hostname del contenedor.
 
-### Exporters en `observability.pod`
+### Exporters de host / Prometheus
 
 #### node_exporter (9100)
 
@@ -144,42 +147,57 @@ Además, Prometheus scrapea endpoints nativos (no presisan de un container expor
 - **Propósito:** Métricas de contenedores Podman: estado, CPU/memoria por contenedor, labels de imagen. Usa el socket `/run/podman/podman.sock`.
 - **Job Prometheus:** `{{ tenant_id }}_podman`
 - **Labels:** `tenant`, `component=podman`, `host`
+- **Pod:** `observability.pod`
+
+### Sidecars en pods de aplicación
 
 #### postgres_exporter (9187)
 
-- **Host:** data_statefull
+- **Pod:** `data_statefull.pod`
 - **Imagen:** `prometheuscommunity/postgres-exporter`
-- **Propósito:** Conexiones activas, transacciones, bloqueos, tamaño de BD, replicación. Credenciales en `/etc/default/prometheus_postgres.env`.
+- **Backend:** `127.0.0.1:5432` (`DATA_SOURCE_NAME` en `/etc/default/prometheus_postgres.env`)
 - **Job Prometheus:** `{{ tenant_id }}_postgres`
 - **Labels:** `tenant`, `component=postgres`
 - **Dashboard:** `PostgreSQL.json`
 
 #### redis_exporter (9121)
 
-- **Host:** data_stateless
+- **Pod:** `data_stateless.pod`
 - **Imagen:** `oliver006/redis_exporter`
-- **Propósito:** Memoria, keys, comandos/s, clientes conectados, persistencia.
+- **Backend:** `127.0.0.1:{{ redis_port }}`
 - **Job Prometheus:** `{{ tenant_id }}_redis`
 - **Labels:** `tenant`, `component=redis`
 - **Dashboard:** `Redis.json`
 
 #### gearman_exporter (9418)
 
-- **Host:** data_stateless
+- **Pod:** `data_stateless.pod`
 - **Imagen:** `gearmanexporter/gearman-exporter:v0.5.0`
-- **Propósito:** Colas Gearman: jobs en espera, workers activos, funciones registradas.
+- **Backend:** `127.0.0.1:4730`
 - **Job Prometheus:** `{{ tenant_id }}_gearman`
 - **Labels:** `tenant`, `component=gearman`
 
 #### uwsgi_exporter (9117)
 
-- **Host:** omlapp_web
+- **Pod:** `omlapp_web.pod` (sidecar)
 - **Imagen:** `timonwong/uwsgi-exporter`
-- **Propósito:** Stats del proceso uWSGI de Django (workers, requests, backlog). Apunta al socket HTTP de stats de uWSGI en el pod web.
+- **Backend:** `http://127.0.0.1:9191` (stats uWSGI solo loopback; sin PublishPort `:9191`)
+- **PublishPort scrape:** `omni_ip_lan:9117` en `omlapp_web.pod`
 - **Job Prometheus:** `{{ tenant_id }}_uwsgi`
 - **Labels:** `tenant`, `component=uwsgi`
 
-### Exporters nativos (fuera del pod observability)
+#### dialer_pacing_exporter (7099)
+
+- **Pod:** `data_stateless.pod`
+- **Imagen:** `DIALER_WORKER_IMG` con `Exec=python3 omnidialer_metrics.py`
+- **Backend:** Redis `127.0.0.1` DB3
+- **Propósito:** Snapshot Redis DB3 (`CAMP:{id}:PACING` / CHANNELS / COUNTER / CALLS) → gauges `omnidialer_*`
+- **Job Prometheus:** `{{ tenant_id }}_dialer_pacing`
+- **Labels:** `tenant`, `component=dialer_pacing`
+- **Puerto scrape:** `dialer_pacing_exporter_port` (default `7099`) en `data_stateless.pod`
+- **Dashboard:** `OmniDialer_Pacing.json` (uid `oml-omnidialer-pacing`)
+
+### Exporters nativos (ACD / edge)
 
 #### asterisk_metrics (7088)
 
@@ -195,16 +213,6 @@ Además, Prometheus scrapea endpoints nativos (no presisan de un container expor
 - **Job Prometheus:** `{{ tenant_id }}_acd_app`
 - **Labels:** `tenant`, `component=acd_app`
 - **Puerto:** `acd_app_metrics_port` (default `7098`), publicado en `omni_ip_lan` vía `acd.pod`
-
-#### dialer_pacing_exporter (7099)
-
-- **Host:** data_stateless / AIO (contenedor `obs-prometheus-dialer-pacing`, pod `observability`)
-- **Imagen:** `DIALER_WORKER_IMG` con `Exec=python3 omnidialer_metrics.py`
-- **Propósito:** Snapshot Redis DB3 (`CAMP:{id}:PACING` / CHANNELS / COUNTER / CALLS) → gauges `omnidialer_*` para soak predictivo.
-- **Job Prometheus:** `{{ tenant_id }}_dialer_pacing`
-- **Labels:** `tenant`, `component=dialer_pacing`
-- **Puerto:** `dialer_pacing_exporter_port` (default `7099`), publicado en `omni_ip_lan` vía `observability.pod`
-- **Dashboard:** `OmniDialer_Pacing.json` (uid `oml-omnidialer-pacing`)
 
 #### rtpengine_metrics (22223)
 

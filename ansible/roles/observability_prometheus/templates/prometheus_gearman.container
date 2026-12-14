@@ -1,15 +1,15 @@
 [Unit]
 Description=Podman obs-prometheus-gearman (Quadlet)
 Documentation=https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html
-Wants=network-online.target
-After=network-online.target
+Wants=network-online.target {{ data_stateless_pod_systemd_unit | default('data_stateless-pod.service') }}
+After=network-online.target {{ data_stateless_pod_systemd_unit | default('data_stateless-pod.service') }}
 RequiresMountsFor=%t/containers
 
 [Container]
 ContainerName=obs-prometheus-gearman
 Image={{ GEARMAN_EXPORTER_IMG }}
-Pod=observability.pod
-Exec=--addr=0.0.0.0:{{ prometheus_gearman_exporter_port | default(9418) }} --gearmand={{ postgres_host | trim }}:4730
+Pod=data_stateless.pod
+Exec=--addr=0.0.0.0:{{ prometheus_gearman_exporter_port | default(9418) }} --gearmand=127.0.0.1:4730
 PodmanArgs=--cgroups=no-conmon
 LogDriver=journald
 Label=tier=observability
